@@ -118,14 +118,14 @@ export default function TIPPSkillsPage() {
     setIsSaving(true);
     try {
       await createExerciseSession({
-        exercise_type: `tipp-${selectedSkill.id}`,
+        exercise_type: `TIPP ${selectedSkill.id}`,
         notes: `Practiced TIPP skill: ${selectedSkill.name}`,
         metadata: { skill: selectedSkill.id, skillName: selectedSkill.name },
       });
 
       // Only log activity once per session (when all skills completed or first skill)
       if (completedSkills.length === 0) {
-        await logActivity("emotional-regulation", "tipp-skills");
+        await logActivity("emotional-regulation", "TIPP Skills");
       }
 
       setCompletedSkills((prev) => [...prev, selectedSkill.id]);

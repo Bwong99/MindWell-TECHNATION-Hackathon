@@ -65,14 +65,14 @@ export default function UrgeSurfingPage() {
     setIsSaving(true);
     try {
       await createExerciseSession({
-        exercise_type: "urge-surfing",
+        exercise_type: "Urge Surfing",
         duration_seconds: timeElapsed,
         mood_after: moodAfter,
         notes: reflection || undefined,
         metadata: { reflection },
       });
 
-      await logActivity("emotional-regulation", "urge-surfing");
+      await logActivity("emotional-regulation", "Urge Surfing");
 
       setScreen("intro");
       setReflection("");

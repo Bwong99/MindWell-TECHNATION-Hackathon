@@ -1175,3 +1175,385 @@ export async function getSelfCareMenu() {
   }
   return data
 }
+
+// ============================================
+// UNIFIED HISTORY ENTRIES
+// ============================================
+
+export interface HistoryEntry {
+  id: string
+  type: string
+  category: 'awareness' | 'emotional-regulation' | 'cognitive-restructuring' | 'exposure-behavioral' | 'interpersonal' | 'self-compassion'
+  preview: string
+  timestamp: Date
+  tags?: string[]
+  rawData: any
+}
+
+export async function getHistoryEntries(days: number = 30): Promise<HistoryEntry[]> {
+  const { data: { user }, error: authError } = await supabase.auth.getUser()
+  if (authError) {
+    console.error('Auth error:', authError.message)
+    return []
+  }
+  if (!user) return []
+
+  const cutoffDate = new Date()
+  cutoffDate.setDate(cutoffDate.getDate() - days)
+  const cutoffString = cutoffDate.toISOString()
+  const cutoffDateString = cutoffDate.toISOString().split('T')[0]
+
+  const entries: HistoryEntry[] = []
+
+  // Fetch all entry types in parallel
+  const [
+    moodEntries,
+    thoughtRecords,
+    exerciseSessions,
+    gratitudeEntries,
+    symptomEntries,
+    activityEntries,
+    worrySessions,
+    cognitiveEntries,
+    comfortChallenges,
+    dearManScripts,
+    relationshipPies,
+    boundaryAudits,
+    innerChildLetters,
+  ] = await Promise.all([
+    // Mood entries (Awareness)
+    supabase
+      .from('mood_entries')
+      .select('*')
+      .eq('user_id', user.id)
+      .gte('created_at', cutoffString)
+      .order('recorded_at', { ascending: false }),
+    
+    // Thought records (Awareness)
+    supabase
+      .from('thought_records')
+      .select('*')
+      .eq('user_id', user.id)
+      .gte('created_at', cutoffString)
+      .order('recorded_at', { ascending: false }),
+    
+    // Exercise sessions (Emotional Regulation)
+    supabase
+      .from('exercise_sessions')
+      .select('*')
+      .eq('user_id', user.id)
+      .gte('created_at', cutoffString)
+      .order('completed_at', { ascending: false }),
+    
+    // Gratitude entries (Self-Compassion)
+    supabase
+      .from('gratitude_entries')
+      .select('*')
+      .eq('user_id', user.id)
+      .gte('entry_date', cutoffDateString)
+      .order('entry_date', { ascending: false }),
+    
+    // Symptom entries (Awareness)
+    supabase
+      .from('symptom_entries')
+      .select('*')
+      .eq('user_id', user.id)
+      .gte('created_at', cutoffString)
+      .order('recorded_at', { ascending: false }),
+    
+    // Activity entries (Awareness)
+    supabase
+      .from('activity_entries')
+      .select('*')
+      .eq('user_id', user.id)
+      .gte('created_at', cutoffString)
+      .order('start_time', { ascending: false }),
+    
+    // Worry sessions (Awareness)
+    supabase
+      .from('worry_sessions')
+      .select('*')
+      .eq('user_id', user.id)
+      .gte('session_date', cutoffDateString)
+      .order('session_date', { ascending: false }),
+    
+    // Cognitive entries (Cognitive Restructuring)
+    supabase
+      .from('cognitive_entries')
+      .select('*')
+      .eq('user_id', user.id)
+      .gte('created_at', cutoffString)
+      .order('created_at', { ascending: false }),
+    
+    // Comfort challenges (Exposure & Behavioral)
+    supabase
+      .from('comfort_challenges')
+      .select('*')
+      .eq('user_id', user.id)
+      .gte('created_at', cutoffString)
+      .order('created_at', { ascending: false }),
+    
+    // DEAR MAN scripts (Interpersonal)
+    supabase
+      .from('dear_man_scripts')
+      .select('*')
+      .eq('user_id', user.id)
+      .gte('created_at', cutoffString)
+      .order('created_at', { ascending: false }),
+    
+    // Relationship pies (Interpersonal)
+    supabase
+      .from('relationship_pies')
+      .select('*')
+      .eq('user_id', user.id)
+      .gte('created_at', cutoffString)
+      .order('created_at', { ascending: false }),
+    
+    // Boundary audits (Interpersonal)
+    supabase
+      .from('boundary_audits')
+      .select('*')
+      .eq('user_id', user.id)
+      .gte('created_at', cutoffString)
+      .order('created_at', { ascending: false }),
+    
+    // Inner child letters (Self-Compassion)
+    supabase
+      .from('inner_child_letters')
+      .select('*')
+      .eq('user_id', user.id)
+      .gte('created_at', cutoffString)
+      .order('created_at', { ascending: false }),
+  ])
+
+  // Process mood entries
+  if (moodEntries.data) {
+    for (const entry of moodEntries.data) {
+      entries.push({
+        id: entry.id,
+        type: 'Mood Tracking',
+        category: 'awareness',
+        preview: `Mood: ${entry.mood_score}/10${entry.notes ? ` - ${entry.notes}` : ''}`,
+        timestamp: new Date(entry.recorded_at || entry.created_at),
+        tags: entry.tags || undefined,
+        rawData: entry,
+      })
+    }
+  }
+
+  // Process thought records
+  if (thoughtRecords.data) {
+    for (const entry of thoughtRecords.data) {
+      entries.push({
+        id: entry.id,
+        type: 'Thought Record',
+        category: 'awareness',
+        preview: `Situation: ${entry.triggering_event} - ${entry.emotion}`,
+        timestamp: new Date(entry.recorded_at || entry.created_at),
+        rawData: entry,
+      })
+    }
+  }
+
+  // Process exercise sessions
+  if (exerciseSessions.data) {
+    for (const entry of exerciseSessions.data) {
+      const exerciseTypeLabels: Record<string, string> = {
+        'box_breathing': 'Box Breathing',
+        '54321_grounding': '5-4-3-2-1 Grounding',
+        'tipp': 'TIPP Skills',
+        'butterfly_hug': 'Butterfly Hug',
+        'safe_place': 'Safe Place',
+        'urge_surfing': 'Urge Surfing',
+      }
+      const label = exerciseTypeLabels[entry.exercise_type] || entry.exercise_type
+      let preview = ''
+      if (entry.mood_before && entry.mood_after) {
+        preview = `Mood changed from ${entry.mood_before} to ${entry.mood_after}`
+      } else if (entry.duration_seconds) {
+        preview = `Duration: ${Math.round(entry.duration_seconds / 60)} minutes`
+      } else {
+        preview = 'Session completed'
+      }
+      if (entry.notes) {
+        preview += ` - ${entry.notes}`
+      }
+      entries.push({
+        id: entry.id,
+        type: label,
+        category: 'emotional-regulation',
+        preview,
+        timestamp: new Date(entry.completed_at || entry.created_at),
+        rawData: entry,
+      })
+    }
+  }
+
+  // Process gratitude entries
+  if (gratitudeEntries.data) {
+    for (const entry of gratitudeEntries.data) {
+      const items = [entry.item_1, entry.item_2, entry.item_3].filter(Boolean)
+      entries.push({
+        id: entry.id,
+        type: 'Gratitude Journal',
+        category: 'self-compassion',
+        preview: items.map((item, i) => `${i + 1}. ${item}`).join(' '),
+        timestamp: new Date(entry.entry_date + 'T12:00:00'),
+        rawData: entry,
+      })
+    }
+  }
+
+  // Process symptom entries
+  if (symptomEntries.data) {
+    for (const entry of symptomEntries.data) {
+      entries.push({
+        id: entry.id,
+        type: 'Symptom Diary',
+        category: 'awareness',
+        preview: `${entry.symptom_type}: Severity ${entry.severity}/10${entry.context ? ` - ${entry.context}` : ''}`,
+        timestamp: new Date(entry.recorded_at || entry.created_at),
+        tags: entry.triggers || undefined,
+        rawData: entry,
+      })
+    }
+  }
+
+  // Process activity entries
+  if (activityEntries.data) {
+    for (const entry of activityEntries.data) {
+      let preview = entry.activity_name
+      if (entry.mood_before && entry.mood_after) {
+        preview += ` - Mood: ${entry.mood_before} -> ${entry.mood_after}`
+      }
+      entries.push({
+        id: entry.id,
+        type: 'Activity Scheduling',
+        category: 'awareness',
+        preview,
+        timestamp: new Date(entry.start_time),
+        rawData: entry,
+      })
+    }
+  }
+
+  // Process worry sessions
+  if (worrySessions.data) {
+    for (const entry of worrySessions.data) {
+      const worryCount = entry.worries_logged?.length || 0
+      entries.push({
+        id: entry.id,
+        type: 'Worry Time',
+        category: 'awareness',
+        preview: `${worryCount} worries logged${entry.completed ? ' - Completed' : ''}`,
+        timestamp: new Date(entry.session_date + 'T' + entry.scheduled_time),
+        rawData: entry,
+      })
+    }
+  }
+
+  // Process cognitive entries
+  if (cognitiveEntries.data) {
+    for (const entry of cognitiveEntries.data) {
+      const typeLabels: Record<string, string> = {
+        'distortions': 'Cognitive Distortions',
+        'fact-checking': 'Fact Checking',
+        'double-standard': 'Double Standard',
+        'cost-benefit': 'Cost-Benefit Analysis',
+      }
+      entries.push({
+        id: entry.id,
+        type: typeLabels[entry.entry_type] || entry.entry_type,
+        category: 'cognitive-restructuring',
+        preview: entry.original_thought,
+        timestamp: new Date(entry.created_at),
+        tags: entry.distortions_identified || undefined,
+        rawData: entry,
+      })
+    }
+  }
+
+  // Process comfort challenges
+  if (comfortChallenges.data) {
+    for (const entry of comfortChallenges.data) {
+      let preview = entry.challenge_description
+      if (entry.completed) {
+        preview += ' - Completed'
+        if (entry.anxiety_before && entry.anxiety_after) {
+          preview += ` (Anxiety: ${entry.anxiety_before} -> ${entry.anxiety_after})`
+        }
+      }
+      entries.push({
+        id: entry.id,
+        type: 'Comfort Zone Challenge',
+        category: 'exposure-behavioral',
+        preview,
+        timestamp: new Date(entry.completed_at || entry.created_at),
+        rawData: entry,
+      })
+    }
+  }
+
+  // Process DEAR MAN scripts
+  if (dearManScripts.data) {
+    for (const entry of dearManScripts.data) {
+      entries.push({
+        id: entry.id,
+        type: 'DEAR MAN Script',
+        category: 'interpersonal',
+        preview: `${entry.title}${entry.used ? ' - Used' : ''}`,
+        timestamp: new Date(entry.used_at || entry.created_at),
+        rawData: entry,
+      })
+    }
+  }
+
+  // Process relationship pies
+  if (relationshipPies.data) {
+    for (const entry of relationshipPies.data) {
+      entries.push({
+        id: entry.id,
+        type: 'Relationship Pie',
+        category: 'interpersonal',
+        preview: entry.title,
+        timestamp: new Date(entry.created_at),
+        rawData: entry,
+      })
+    }
+  }
+
+  // Process boundary audits
+  if (boundaryAudits.data) {
+    for (const entry of boundaryAudits.data) {
+      entries.push({
+        id: entry.id,
+        type: 'Boundary Audit',
+        category: 'interpersonal',
+        preview: `${entry.person_name} (${entry.relationship_type || 'Relationship'}) - ${entry.boundary_status}`,
+        timestamp: new Date(entry.updated_at || entry.created_at),
+        rawData: entry,
+      })
+    }
+  }
+
+  // Process inner child letters
+  if (innerChildLetters.data) {
+    for (const entry of innerChildLetters.data) {
+      const ageText = entry.target_age ? `Letter to ${entry.target_age}-year-old self` : 'Letter to inner child'
+      entries.push({
+        id: entry.id,
+        type: 'Inner Child Letter',
+        category: 'self-compassion',
+        preview: `${ageText} - ${entry.letter_content.substring(0, 50)}...`,
+        timestamp: new Date(entry.created_at),
+        tags: entry.emotions_felt || undefined,
+        rawData: entry,
+      })
+    }
+  }
+
+  // Sort all entries by timestamp (most recent first)
+  entries.sort((a, b) => b.timestamp.getTime() - a.timestamp.getTime())
+
+  return entries
+}

@@ -69,14 +69,14 @@ export default function ButterflyHugPage() {
         : duration * 60;
 
       await createExerciseSession({
-        exercise_type: "butterfly-hug",
+        exercise_type: "Butterfly Hug",
         duration_seconds: durationSeconds,
         mood_after: moodAfter,
         notes: notes || undefined,
         metadata: { planned_duration: duration },
       });
 
-      await logActivity("emotional-regulation", "butterfly-hug");
+      await logActivity("emotional-regulation", "Butterfly Hug");
 
       setScreen("instructions");
       setMoodAfter(5);

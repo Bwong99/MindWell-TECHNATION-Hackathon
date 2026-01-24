@@ -105,13 +105,13 @@ export default function SafePlacePage() {
         : duration * 60;
 
       await createExerciseSession({
-        exercise_type: "safe-place",
+        exercise_type: "Safe Place",
         duration_seconds: durationSeconds,
         mood_after: moodAfter,
         metadata: { planned_duration: duration, safePlace },
       });
 
-      await logActivity("emotional-regulation", "safe-place");
+      await logActivity("emotional-regulation", "Safe Place");
 
       setScreen("visit");
       setMoodAfter(5);

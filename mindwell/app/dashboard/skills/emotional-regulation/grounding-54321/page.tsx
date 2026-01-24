@@ -62,14 +62,14 @@ export default function Grounding54321Page() {
           : 120; // fallback estimate
 
         await createExerciseSession({
-          exercise_type: "grounding-54321",
+          exercise_type: "Grounding 5-4-3-2-1",
           duration_seconds: durationSeconds,
           mood_after: moodAfter,
           notes: observeMentally ? "Observed mentally" : "Typed responses",
           metadata: { responses, observeMentally },
         });
 
-        await logActivity("emotional-regulation", "grounding-54321");
+        await logActivity("emotional-regulation", "Grounding 5-4-3-2-1");
       } catch (error) {
         console.error("Failed to save grounding session:", error);
       } finally {

@@ -92,7 +92,7 @@ export default function BoxBreathingPage() {
       
       // Save exercise session to database
       await createExerciseSession({
-        exercise_type: "box-breathing",
+        exercise_type: "Box Breathing",
         duration_seconds: durationSeconds,
         mood_before: moodBefore,
         mood_after: moodAfter,
@@ -101,7 +101,7 @@ export default function BoxBreathingPage() {
       });
       
       // Log activity for streak tracking
-      await logActivity("emotional-regulation", "box-breathing");
+      await logActivity("emotional-regulation", "Box Breathing");
       
       // Reset state
       setScreen("pre");
