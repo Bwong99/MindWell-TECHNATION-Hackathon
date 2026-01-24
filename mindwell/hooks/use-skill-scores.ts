@@ -135,8 +135,20 @@ export function useSkillScores(days: number = 30) {
       ])
 
       // Calculate scores
-      const emotionalExerciseTypes = ['box_breathing', '54321_grounding', 'tipp', 'butterfly_hug', 'safe_place', 'urge_surfing']
-      const emotionalSessions = exerciseSessions.data?.filter(s => emotionalExerciseTypes.includes(s.exercise_type)) || []
+      // Match exercise types that are saved by the emotional regulation exercises
+      // These include variations like "Box Breathing", "Grounding 5-4-3-2-1", "TIPP temperature", etc.
+      const emotionalExercisePatterns = [
+        'box_breathing', 'box breathing',
+        '54321_grounding', 'grounding 5-4-3-2-1', 'grounding',
+        'tipp',
+        'butterfly_hug', 'butterfly hug',
+        'safe_place', 'safe place',
+        'urge_surfing', 'urge surfing'
+      ]
+      const emotionalSessions = exerciseSessions.data?.filter(s => {
+        const exerciseTypeLower = s.exercise_type.toLowerCase()
+        return emotionalExercisePatterns.some(pattern => exerciseTypeLower.includes(pattern))
+      }) || []
       const attemptedFearItems = fearLadderItems.data?.filter(item => item.attempted) || []
       const completedChallenges = comfortChallenges.data?.filter(challenge => challenge.completed) || []
 
@@ -158,18 +170,19 @@ export function useSkillScores(days: number = 30) {
                        (selfCareMenus.data?.length || 0),
       }
 
-      // Normalize scores to 0-100 scale
-      const maxScore = Math.max(...Object.values(newScores), 1)
-      const normalizedScores: SkillScores = {
-        awareness: Math.round((newScores.awareness / maxScore) * 100),
-        emotionalRegulation: Math.round((newScores.emotionalRegulation / maxScore) * 100),
-        cognitiveRestructuring: Math.round((newScores.cognitiveRestructuring / maxScore) * 100),
-        exposure: Math.round((newScores.exposure / maxScore) * 100),
-        interpersonal: Math.round((newScores.interpersonal / maxScore) * 100),
-        selfCompassion: Math.round((newScores.selfCompassion / maxScore) * 100),
+      // Cap scores at 50 (max bounds per architecture.md)
+      // Each activity counts as 1, capped at 50 for each category
+      const MAX_SCORE = 50
+      const cappedScores: SkillScores = {
+        awareness: Math.min(newScores.awareness, MAX_SCORE),
+        emotionalRegulation: Math.min(newScores.emotionalRegulation, MAX_SCORE),
+        cognitiveRestructuring: Math.min(newScores.cognitiveRestructuring, MAX_SCORE),
+        exposure: Math.min(newScores.exposure, MAX_SCORE),
+        interpersonal: Math.min(newScores.interpersonal, MAX_SCORE),
+        selfCompassion: Math.min(newScores.selfCompassion, MAX_SCORE),
       }
 
-      setScores(normalizedScores)
+      setScores(cappedScores)
       setLoading(false)
     }
 

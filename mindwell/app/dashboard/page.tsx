@@ -91,13 +91,14 @@ export default function DashboardPage() {
   const { streak, loading: streakLoading } = useStreak()
   const { scores, loading: scoresLoading } = useSkillScores()
 
+  // Max bounds of the graph are 50 for every category (per architecture.md)
   const skillData = [
-    { skill: "Awareness", value: scores.awareness, fullMark: 100 },
-    { skill: "Emotional", value: scores.emotionalRegulation, fullMark: 100 },
-    { skill: "Cognitive", value: scores.cognitiveRestructuring, fullMark: 100 },
-    { skill: "Exposure", value: scores.exposure, fullMark: 100 },
-    { skill: "Interpersonal", value: scores.interpersonal, fullMark: 100 },
-    { skill: "Self-Compassion", value: scores.selfCompassion, fullMark: 100 },
+    { skill: "Awareness", value: scores.awareness, fullMark: 50 },
+    { skill: "Emotional", value: scores.emotionalRegulation, fullMark: 50 },
+    { skill: "Cognitive", value: scores.cognitiveRestructuring, fullMark: 50 },
+    { skill: "Exposure", value: scores.exposure, fullMark: 50 },
+    { skill: "Interpersonal", value: scores.interpersonal, fullMark: 50 },
+    { skill: "Self-Compassion", value: scores.selfCompassion, fullMark: 50 },
   ]
 
   return (
@@ -156,6 +157,8 @@ export default function DashboardPage() {
                     dataKey="skill"
                     tick={{ fill: "#6b7280", fontSize: 12 }}
                   />
+                  {/* the radius for the radar chart is hardcoded to 7 rn, can change later */}
+                  <PolarRadiusAxis domain={[0, 7]} tick={false} axisLine={false} />
                   <Radar
                     name="Skills"
                     dataKey="value"

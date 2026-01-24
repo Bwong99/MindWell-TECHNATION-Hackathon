@@ -1042,9 +1042,7 @@ interface SkillScores {
 
 // Algorithm:
 // 1. Count activities in each category for last 30 days
-// 2. Find maximum count across all categories
-// 3. Normalize all scores: (category_count / max_count) * 100
-// 4. If max is 0, all scores are 0
+// 2. Max bounds of the graph are 50 for every category
 ```
 
 **Data Sources per Category:**
