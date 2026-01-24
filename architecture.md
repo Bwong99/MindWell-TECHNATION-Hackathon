@@ -1080,7 +1080,17 @@ https://gemma-3-27b-3ca9s.paas.ai.telus.com/
 ```
 
 ### Authentication
-Open endpoint - no authentication required
+To use: 
+
+curl -X POST https://gemma-3-27b-3ca9s.paas.ai.telus.com/v1/completions \
+-H "Content-Type: application/json" \
+-H "Authorization: Bearer dc8704d41888afb2b889a8ebac81d12f" \
+-d '{
+"model": "google/gemma-3-27b-it",
+"prompt": "Explain the difference between supervised learning and unsupervised learning in machine learning.",
+"max_tokens": "300"
+}'
+
 
 ### System Prompt
 

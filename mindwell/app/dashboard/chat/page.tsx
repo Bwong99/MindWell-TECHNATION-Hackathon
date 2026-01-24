@@ -60,22 +60,55 @@ export default function ChatPage() {
       timestamp: new Date(),
     }
 
-    setMessages((prev) => [...prev, userMessage])
+    const updatedMessages = [...messages, userMessage]
+    setMessages(updatedMessages)
     setInput("")
     setIsLoading(true)
 
-    // Simulate AI response
-    await new Promise((resolve) => setTimeout(resolve, 1500))
+    try {
+      // Call the AI API endpoint
+      const response = await fetch("/api/chat", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          messages: updatedMessages.map((msg) => ({
+            role: msg.role,
+            content: msg.content,
+          })),
+          includeUserData: dataConsentGiven === true,
+        }),
+      })
 
-    const assistantMessage: Message = {
-      id: (Date.now() + 1).toString(),
-      role: "assistant",
-      content: getAIResponse(),
-      timestamp: new Date(),
+      if (!response.ok) {
+        throw new Error("Failed to get response")
+      }
+
+      const data = await response.json()
+
+      const assistantMessage: Message = {
+        id: (Date.now() + 1).toString(),
+        role: "assistant",
+        content: data.message,
+        timestamp: new Date(),
+      }
+
+      setMessages((prev) => [...prev, assistantMessage])
+    } catch (error) {
+      console.error("Chat error:", error)
+      // Show error message to user
+      const errorMessage: Message = {
+        id: (Date.now() + 1).toString(),
+        role: "assistant",
+        content:
+          "I apologize, but I'm having trouble responding right now. Please try again in a moment.",
+        timestamp: new Date(),
+      }
+      setMessages((prev) => [...prev, errorMessage])
+    } finally {
+      setIsLoading(false)
     }
-
-    setMessages((prev) => [...prev, assistantMessage])
-    setIsLoading(false)
   }
 
   const handleConsentResponse = (consent: boolean) => {
@@ -254,13 +287,4 @@ export default function ChatPage() {
   )
 }
 
-function getAIResponse(): string {
-  const responses = [
-    "I hear you, and I want you to know that your feelings are valid. It takes courage to share what you're going through. Can you tell me more about what's been on your mind?",
-    "Thank you for sharing that with me. It sounds like you've been dealing with a lot. What would feel most helpful to focus on right now?",
-    "I appreciate you opening up. Remember, it's okay to feel this way. Have you noticed any patterns in when these feelings tend to come up?",
-    "That's a really important insight. How do you feel when you think about that situation? Sometimes naming our emotions can help us process them.",
-    "I'm here to support you through this. What small step might help you feel even a little bit better today?",
-  ]
-  return responses[Math.floor(Math.random() * responses.length)]
-}
+
