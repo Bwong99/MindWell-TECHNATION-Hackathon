@@ -127,7 +127,7 @@ export default function SelfCareMenuPage() {
       case "entrees":
         return { bg: "bg-blue-50", border: "border-blue-200", text: "text-blue-700", badge: "bg-blue-600" };
       case "desserts":
-        return { bg: "bg-purple-50", border: "border-purple-200", text: "text-purple-700", badge: "bg-purple-600" };
+        return { bg: "bg-amber-50", border: "border-amber-200", text: "text-amber-700", badge: "bg-amber-600" };
     }
   };
 

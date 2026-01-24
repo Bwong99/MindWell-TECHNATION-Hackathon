@@ -148,7 +148,7 @@ export default function CognitiveDistortionsPage() {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-purple-50 to-white">
+    <div className="min-h-screen bg-gradient-to-b from-emerald-50 to-white">
       <div className="container max-w-4xl py-8">
         <div className="mb-8">
           <Link href="/skills/cognitive-restructuring">
@@ -160,8 +160,8 @@ export default function CognitiveDistortionsPage() {
         </div>
 
         <div className="mb-8 text-center">
-          <div className="mb-4 inline-flex items-center justify-center rounded-full bg-purple-100 p-3">
-            <Brain className="h-8 w-8 text-purple-600" />
+          <div className="mb-4 inline-flex items-center justify-center rounded-full bg-emerald-100 p-3">
+            <Brain className="h-8 w-8 text-emerald-600" />
           </div>
           <h1 className="mb-2 text-3xl font-bold text-gray-900">Cognitive Distortions</h1>
           <p className="text-gray-600">
@@ -201,7 +201,7 @@ export default function CognitiveDistortionsPage() {
                         variant={selectedCategory === cat.id ? "default" : "outline"}
                         size="sm"
                         onClick={() => setSelectedCategory(cat.id)}
-                        className={selectedCategory === cat.id ? "bg-purple-600 hover:bg-purple-700" : "bg-transparent"}
+                        className={selectedCategory === cat.id ? "bg-emerald-600 hover:bg-emerald-700" : "bg-transparent"}
                       >
                         {cat.label}
                       </Button>
@@ -213,7 +213,7 @@ export default function CognitiveDistortionsPage() {
                   {filteredDistortions.map((distortion) => (
                     <div
                       key={distortion.id}
-                      className="rounded-lg border border-gray-200 transition-all hover:border-purple-200"
+                      className="rounded-lg border border-gray-200 transition-all hover:border-emerald-200"
                     >
                       <button
                         type="button"
@@ -240,7 +240,7 @@ export default function CognitiveDistortionsPage() {
                           </div>
                           <div>
                             <h4 className="text-sm font-medium text-gray-700">How to challenge:</h4>
-                            <p className="mt-1 text-sm text-purple-700">{distortion.challenge}</p>
+                            <p className="mt-1 text-sm text-emerald-700">{distortion.challenge}</p>
                           </div>
                         </div>
                       )}
@@ -271,13 +271,13 @@ export default function CognitiveDistortionsPage() {
                         onClick={() => handleToggleIdentified(distortion.id)}
                         className={`flex items-start gap-3 rounded-lg border-2 p-4 text-left transition-all ${
                           isIdentified
-                            ? "border-purple-500 bg-purple-50"
-                            : "border-gray-200 hover:border-purple-200"
+                            ? "border-emerald-500 bg-emerald-50"
+                            : "border-gray-200 hover:border-emerald-200"
                         }`}
                       >
                         <div
                           className={`mt-0.5 flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full ${
-                            isIdentified ? "bg-purple-500 text-white" : "border-2 border-gray-300"
+                            isIdentified ? "bg-emerald-500 text-white" : "border-2 border-gray-300"
                           }`}
                         >
                           {isIdentified && <CheckCircle2 className="h-4 w-4" />}
@@ -292,17 +292,17 @@ export default function CognitiveDistortionsPage() {
                 </div>
 
                 {identifiedDistortions.length > 0 && (
-                  <div className="mt-6 rounded-lg bg-purple-50 p-4">
-                    <h4 className="font-semibold text-purple-900">
+                  <div className="mt-6 rounded-lg bg-emerald-50 p-4">
+                    <h4 className="font-semibold text-emerald-900">
                       You identified {identifiedDistortions.length} pattern
                       {identifiedDistortions.length > 1 ? "s" : ""}
                     </h4>
-                    <p className="mt-1 text-sm text-purple-700">
+                    <p className="mt-1 text-sm text-emerald-700">
                       Awareness is the first step. Try using the Thought Challenging exercise
                       to work with these patterns.
                     </p>
                     <Link href="/skills/cognitive-restructuring/thought-challenging">
-                      <Button className="mt-3 bg-purple-600 hover:bg-purple-700">
+                      <Button className="mt-3 bg-emerald-600 hover:bg-emerald-700">
                         Practice Thought Challenging
                       </Button>
                     </Link>

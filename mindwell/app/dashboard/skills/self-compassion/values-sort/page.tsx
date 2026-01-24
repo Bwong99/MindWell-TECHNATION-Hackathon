@@ -132,7 +132,7 @@ export default function ValuesSortPage() {
               key={p}
               className={`h-2 flex-1 rounded-full transition-colors ${
                 index <= ["sort", "narrow", "rank", "results"].indexOf(phase)
-                  ? "bg-purple-500"
+                  ? "bg-emerald-500"
                   : "bg-gray-200"
               }`}
             />
@@ -254,7 +254,7 @@ export default function ValuesSortPage() {
               <Button
                 onClick={() => setPhase("narrow")}
                 disabled={unsortedValues.length > 0}
-                className="w-full bg-purple-600 hover:bg-purple-700"
+                className="w-full bg-emerald-600 hover:bg-emerald-700"
               >
                 Continue to Phase 2
               </Button>
@@ -278,7 +278,7 @@ export default function ValuesSortPage() {
                     key={value}
                     className={`cursor-pointer px-3 py-1.5 ${
                       topTen.includes(value)
-                        ? "bg-purple-600"
+                        ? "bg-emerald-600"
                         : "bg-stone-200 text-stone-700 hover:bg-stone-300"
                     }`}
                     onClick={() => handleSelectTopTen(value)}
@@ -300,7 +300,7 @@ export default function ValuesSortPage() {
                 <Button
                   onClick={() => setPhase("rank")}
                   disabled={topTen.length !== 10}
-                  className="flex-1 bg-purple-600 hover:bg-purple-700"
+                  className="flex-1 bg-emerald-600 hover:bg-emerald-700"
                 >
                   Continue to Final Ranking
                 </Button>
@@ -325,7 +325,7 @@ export default function ValuesSortPage() {
                     key={value}
                     className={`cursor-pointer px-3 py-1.5 ${
                       topFive.includes(value)
-                        ? "bg-purple-600"
+                        ? "bg-emerald-600"
                         : "bg-stone-200 text-stone-700 hover:bg-stone-300"
                     }`}
                     onClick={() => handleSelectTopFive(value)}
@@ -342,11 +342,11 @@ export default function ValuesSortPage() {
                   {topFive.map((value, index) => (
                     <div
                       key={value}
-                      className="flex items-center gap-3 bg-purple-50 border border-purple-200 rounded-lg p-3"
+                      className="flex items-center gap-3 bg-emerald-50 border border-emerald-200 rounded-lg p-3"
                     >
                       <div className="flex items-center gap-2">
                         <GripVertical className="h-4 w-4 text-stone-400" />
-                        <span className="w-6 h-6 bg-purple-600 text-white rounded-full flex items-center justify-center text-sm font-bold">
+                        <span className="w-6 h-6 bg-emerald-600 text-white rounded-full flex items-center justify-center text-sm font-bold">
                           {index + 1}
                         </span>
                       </div>
@@ -387,7 +387,7 @@ export default function ValuesSortPage() {
                 <Button
                   onClick={() => setPhase("results")}
                   disabled={topFive.length !== 5}
-                  className="flex-1 bg-purple-600 hover:bg-purple-700"
+                  className="flex-1 bg-emerald-600 hover:bg-emerald-700"
                 >
                   View Results
                 </Button>
@@ -409,10 +409,10 @@ export default function ValuesSortPage() {
                 {topFive.map((value, index) => (
                   <div
                     key={value}
-                    className="bg-gradient-to-r from-purple-50 to-purple-100 border border-purple-200 rounded-lg p-4"
+                    className="bg-gradient-to-r from-emerald-50 to-emerald-100 border border-emerald-200 rounded-lg p-4"
                   >
                     <div className="flex items-center gap-3 mb-2">
-                      <span className="w-8 h-8 bg-purple-600 text-white rounded-full flex items-center justify-center font-bold">
+                      <span className="w-8 h-8 bg-emerald-600 text-white rounded-full flex items-center justify-center font-bold">
                         {index + 1}
                       </span>
                       <span className="text-lg font-semibold text-stone-900">{value}</span>
@@ -450,7 +450,7 @@ export default function ValuesSortPage() {
                 </Button>
                 <Button
                   onClick={saveValues}
-                  className="flex-1 bg-purple-600 hover:bg-purple-700"
+                  className="flex-1 bg-emerald-600 hover:bg-emerald-700"
                 >
                   Save Values
                 </Button>
