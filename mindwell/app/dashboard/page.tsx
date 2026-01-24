@@ -156,11 +156,6 @@ export default function DashboardPage() {
                     dataKey="skill"
                     tick={{ fill: "#6b7280", fontSize: 12 }}
                   />
-                  <PolarRadiusAxis
-                    angle={30}
-                    domain={[0, 100]}
-                    tick={{ fill: "#9ca3af", fontSize: 10 }}
-                  />
                   <Radar
                     name="Skills"
                     dataKey="value"
