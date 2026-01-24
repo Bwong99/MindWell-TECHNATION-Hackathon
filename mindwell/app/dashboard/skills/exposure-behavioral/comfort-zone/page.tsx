@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
-import { ArrowLeft, Plus, Sparkles, Clock, MessageSquare, Hand, Shirt, Tag, Phone, Check, Trophy } from "lucide-react";
+import { ArrowLeft, Plus, Sparkles, Clock, MessageSquare, Hand, Shirt, Tag, Phone, Check, Trophy, Loader2, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -10,15 +10,23 @@ import { Textarea } from "@/components/ui/textarea";
 import { Slider } from "@/components/ui/slider";
 import { Badge } from "@/components/ui/badge";
 import { motion, AnimatePresence } from "framer-motion";
+import {
+  createComfortChallenge,
+  getComfortChallenges,
+  updateComfortChallenge,
+  deleteComfortChallenge,
+  logActivity,
+} from "@/hooks/use-entries";
 
 interface Challenge {
   id: string;
-  description: string;
-  anxietyBefore?: number;
-  anxietyAfter?: number;
+  challenge_description: string;
+  anxiety_before?: number;
+  anxiety_after?: number;
   reflection?: string;
-  completedAt?: Date;
-  isActive: boolean;
+  completed_at?: string;
+  completed: boolean;
+  created_at: string;
 }
 
 const SUGGESTED_CHALLENGES = [
@@ -40,39 +48,131 @@ export default function ComfortZonePage() {
   const [anxietyAfter, setAnxietyAfter] = useState(5);
   const [reflection, setReflection] = useState("");
   const [phase, setPhase] = useState<"select" | "pre" | "post">("select");
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
 
-  const startChallenge = (description: string) => {
-    const newChallenge: Challenge = {
-      id: crypto.randomUUID(),
-      description,
-      isActive: true,
-    };
-    setActiveChallenge(newChallenge);
-    setAnxietyBefore(5);
-    setPhase("pre");
+  // Fetch challenges on mount
+  useEffect(() => {
+    async function fetchChallenges() {
+      try {
+        const data = await getComfortChallenges();
+        setChallenges(data.filter(c => c.completed) as Challenge[]);
+      } catch (error) {
+        console.error('Failed to fetch challenges:', error);
+      } finally {
+        setIsLoading(false);
+      }
+    }
+    fetchChallenges();
+  }, []);
+
+  const startChallenge = async (description: string) => {
+    setIsSaving(true);
+    
+    try {
+      // Create challenge in DB immediately
+      const result = await createComfortChallenge({
+        challenge_description: description,
+        completed: false,
+      });
+      
+      const newChallenge: Challenge = result as Challenge;
+      setActiveChallenge(newChallenge);
+      setAnxietyBefore(5);
+      setPhase("pre");
+    } catch (error) {
+      console.error('Failed to create challenge:', error);
+    } finally {
+      setIsSaving(false);
+    }
   };
 
-  const confirmPreChallenge = () => {
+  const confirmPreChallenge = async () => {
     if (!activeChallenge) return;
-    setActiveChallenge({ ...activeChallenge, anxietyBefore });
-    setPhase("post");
+    
+    setIsSaving(true);
+    try {
+      await updateComfortChallenge(activeChallenge.id, {
+        anxiety_before: anxietyBefore,
+      });
+      setActiveChallenge({ ...activeChallenge, anxiety_before: anxietyBefore });
+      setPhase("post");
+    } catch (error) {
+      console.error('Failed to update challenge:', error);
+    } finally {
+      setIsSaving(false);
+    }
   };
 
-  const completeChallenge = () => {
+  const completeChallenge = async () => {
     if (!activeChallenge) return;
+    
+    setIsSaving(true);
     const completed: Challenge = {
       ...activeChallenge,
-      anxietyBefore,
-      anxietyAfter,
+      anxiety_before: anxietyBefore,
+      anxiety_after: anxietyAfter,
       reflection,
-      completedAt: new Date(),
-      isActive: false,
+      completed_at: new Date().toISOString(),
+      completed: true,
     };
-    setChallenges([completed, ...challenges]);
+    
+    // Optimistic update
+    setChallenges(prev => [completed, ...prev]);
+    
+    try {
+      await updateComfortChallenge(activeChallenge.id, {
+        anxiety_before: anxietyBefore,
+        anxiety_after: anxietyAfter,
+        reflection: reflection || undefined,
+        completed: true,
+        completed_at: new Date().toISOString(),
+      });
+      
+      // Log activity
+      await logActivity('exposure-behavioral', 'comfort-zone');
+      
+      setActiveChallenge(null);
+      setPhase("select");
+      setReflection("");
+      setAnxietyAfter(5);
+    } catch (error) {
+      console.error('Failed to complete challenge:', error);
+      // Rollback
+      setChallenges(prev => prev.filter(c => c.id !== completed.id));
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const cancelChallenge = async () => {
+    if (activeChallenge) {
+      // Delete the uncompleted challenge from DB
+      try {
+        await deleteComfortChallenge(activeChallenge.id);
+      } catch (error) {
+        console.error('Failed to delete challenge:', error);
+      }
+    }
     setActiveChallenge(null);
     setPhase("select");
-    setReflection("");
-    setAnxietyAfter(5);
+  };
+
+  const handleDeleteChallenge = async (id: string) => {
+    const challengeToDelete = challenges.find(c => c.id === id);
+    
+    // Optimistic update
+    setChallenges(prev => prev.filter(c => c.id !== id));
+    
+    try {
+      await deleteComfortChallenge(id);
+    } catch (error) {
+      console.error('Failed to delete challenge:', error);
+      // Rollback
+      if (challengeToDelete) {
+        setChallenges(prev => [challengeToDelete, ...prev]);
+      }
+    }
   };
 
   const addCustomChallenge = () => {
@@ -81,7 +181,7 @@ export default function ComfortZonePage() {
     setCustomChallenge("");
   };
 
-  const completedCount = challenges.filter((c) => c.completedAt).length;
+  const completedCount = challenges.filter((c) => c.completed).length;
 
   return (
     <div className="min-h-screen bg-stone-50">
@@ -124,6 +224,7 @@ export default function ComfortZonePage() {
                       <Button
                         key={index}
                         variant="outline"
+                        disabled={isSaving}
                         className="bg-transparent h-auto py-3 px-4 justify-start text-left"
                         onClick={() => startChallenge(challenge.text)}
                       >
@@ -147,8 +248,8 @@ export default function ComfortZonePage() {
                       placeholder="Describe your challenge..."
                       onKeyDown={(e) => e.key === "Enter" && addCustomChallenge()}
                     />
-                    <Button onClick={addCustomChallenge} className="bg-emerald-600 hover:bg-emerald-700 text-white">
-                      <Plus className="h-4 w-4" />
+                    <Button onClick={addCustomChallenge} disabled={isSaving} className="bg-emerald-600 hover:bg-emerald-700 text-white">
+                      {isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
                     </Button>
                   </div>
                 </CardContent>
@@ -170,16 +271,24 @@ export default function ComfortZonePage() {
                             <Check className="h-4 w-4 text-white" />
                           </div>
                           <div className="flex-1">
-                            <p className="font-medium text-stone-900">{challenge.description}</p>
+                            <p className="font-medium text-stone-900">{challenge.challenge_description}</p>
                             <p className="text-sm text-stone-500">
-                              Anxiety: {challenge.anxietyBefore} → {challenge.anxietyAfter}
-                              {challenge.anxietyBefore! > challenge.anxietyAfter! && (
+                              Anxiety: {challenge.anxiety_before} → {challenge.anxiety_after}
+                              {challenge.anxiety_before !== undefined && challenge.anxiety_after !== undefined && challenge.anxiety_before > challenge.anxiety_after && (
                                 <span className="text-emerald-600 ml-2">
-                                  (-{challenge.anxietyBefore! - challenge.anxietyAfter!})
+                                  (-{challenge.anxiety_before - challenge.anxiety_after})
                                 </span>
                               )}
                             </p>
                           </div>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={() => handleDeleteChallenge(challenge.id)}
+                            className="h-8 w-8 text-stone-400 hover:text-red-500 bg-transparent"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
                         </div>
                       ))}
                     </div>
@@ -199,7 +308,7 @@ export default function ComfortZonePage() {
               <Card className="border-stone-200 border-l-4 border-l-amber-500">
                 <CardHeader>
                   <CardTitle className="text-stone-900">Your Challenge</CardTitle>
-                  <CardDescription>{activeChallenge.description}</CardDescription>
+                  <CardDescription>{activeChallenge.challenge_description}</CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-6">
                   <div>
@@ -229,15 +338,13 @@ export default function ComfortZonePage() {
                   <div className="flex gap-3">
                     <Button
                       variant="outline"
-                      onClick={() => {
-                        setActiveChallenge(null);
-                        setPhase("select");
-                      }}
+                      onClick={cancelChallenge}
                       className="flex-1 bg-transparent"
                     >
                       Cancel
                     </Button>
-                    <Button onClick={confirmPreChallenge} className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white">
+                    <Button onClick={confirmPreChallenge} disabled={isSaving} className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white">
+                      {isSaving ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
                       I&apos;m Ready - Go!
                     </Button>
                   </div>
@@ -259,7 +366,7 @@ export default function ComfortZonePage() {
                     <Trophy className="h-8 w-8 text-emerald-600" />
                   </div>
                   <CardTitle className="text-stone-900">You Did It!</CardTitle>
-                  <CardDescription>{activeChallenge.description}</CardDescription>
+                  <CardDescription>{activeChallenge.challenge_description}</CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-6">
                   <div>
@@ -300,7 +407,8 @@ export default function ComfortZonePage() {
                     />
                   </div>
 
-                  <Button onClick={completeChallenge} className="w-full bg-emerald-600 hover:bg-emerald-700 text-white">
+                  <Button onClick={completeChallenge} disabled={isSaving} className="w-full bg-emerald-600 hover:bg-emerald-700 text-white">
+                    {isSaving ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
                     Save Challenge
                   </Button>
                 </CardContent>

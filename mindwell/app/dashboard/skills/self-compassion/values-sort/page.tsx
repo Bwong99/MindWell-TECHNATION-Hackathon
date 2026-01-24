@@ -1,13 +1,18 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
-import { ArrowLeft, Info, GripVertical, Check } from "lucide-react";
+import { ArrowLeft, Info, GripVertical, Check, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Badge } from "@/components/ui/badge";
+import {
+  saveUserValues,
+  getUserValues,
+  logActivity,
+} from "@/hooks/use-entries";
 
 const VALUES_LIST = [
   "Achievement", "Adventure", "Authenticity", "Balance", "Beauty",
@@ -44,6 +49,47 @@ export default function ValuesSortPage() {
   const [topFive, setTopFive] = useState<string[]>([]);
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [reflection, setReflection] = useState("");
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
+  const [hasSavedValues, setHasSavedValues] = useState(false);
+
+  // Fetch existing values on mount
+  useEffect(() => {
+    async function fetchValues() {
+      try {
+        const data = await getUserValues();
+        if (data && data.length > 0) {
+          // User has already saved values, show results
+          setHasSavedValues(true);
+          const loadedTopFive = data.map((v: { value_name: string }) => v.value_name);
+          setTopFive(loadedTopFive);
+          setTopTen(loadedTopFive); // Top 5 is subset of top 10
+          
+          // Load notes
+          const loadedNotes: Record<string, string> = {};
+          data.forEach((v: { value_name: string; notes?: string | null }) => {
+            if (v.notes) loadedNotes[v.value_name] = v.notes;
+          });
+          setNotes(loadedNotes);
+          
+          // Set phase to results to show saved values
+          setPhase("results");
+          
+          // Remove saved values from unsorted
+          setUnsortedValues(VALUES_LIST.filter(v => !loadedTopFive.includes(v)));
+          setSortedValues(prev => ({
+            ...prev,
+            veryImportant: loadedTopFive,
+          }));
+        }
+      } catch (error) {
+        console.error('Failed to fetch values:', error);
+      } finally {
+        setIsLoading(false);
+      }
+    }
+    fetchValues();
+  }, []);
 
   const handleSort = (value: string, category: keyof SortedValues) => {
     setUnsortedValues((prev) => prev.filter((v) => v !== value));
@@ -91,10 +137,52 @@ export default function ValuesSortPage() {
     setTopFive(newTopFive);
   };
 
-  const saveValues = () => {
-    console.log("Saving values:", { topFive, notes, reflection });
-    // Reset or navigate
+  const saveValues = async () => {
+    setIsSaving(true);
+
+    try {
+      const valuesToSave = topFive.map((value, index) => ({
+        value_name: value,
+        rank: index + 1,
+        notes: notes[value] || undefined,
+      }));
+
+      await saveUserValues(valuesToSave);
+
+      // Log activity for streak tracking
+      await logActivity('self-compassion', 'values-sort');
+
+      setHasSavedValues(true);
+    } catch (error) {
+      console.error('Failed to save values:', error);
+    } finally {
+      setIsSaving(false);
+    }
   };
+
+  const startOver = () => {
+    setPhase("sort");
+    setUnsortedValues(VALUES_LIST);
+    setSortedValues({
+      veryImportant: [],
+      somewhatImportant: [],
+      notImportant: [],
+    });
+    setTopTen([]);
+    setTopFive([]);
+    setNotes({});
+    setReflection("");
+    setHasSavedValues(false);
+  };
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen bg-stone-50 flex items-center justify-center">
+        <Loader2 className="h-8 w-8 animate-spin text-emerald-600" />
+        <span className="ml-2 text-stone-600">Loading...</span>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-stone-50">
@@ -450,11 +538,31 @@ export default function ValuesSortPage() {
                 </Button>
                 <Button
                   onClick={saveValues}
+                  disabled={isSaving}
                   className="flex-1 bg-emerald-600 hover:bg-emerald-700"
                 >
-                  Save Values
+                  {isSaving ? (
+                    <>
+                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                      Saving...
+                    </>
+                  ) : hasSavedValues ? (
+                    "Update Values"
+                  ) : (
+                    "Save Values"
+                  )}
                 </Button>
               </div>
+
+              {hasSavedValues && (
+                <Button
+                  variant="outline"
+                  onClick={startOver}
+                  className="w-full bg-transparent mt-2"
+                >
+                  Start Over with New Values
+                </Button>
+              )}
             </CardContent>
           </Card>
         )}

@@ -1,27 +1,35 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
-import { ArrowLeft, Copy, Check, FileText, ChevronDown, ChevronUp } from "lucide-react";
+import { ArrowLeft, Copy, Check, FileText, ChevronDown, ChevronUp, Loader2, Trash2, Clock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import {
+  createDearManScript,
+  getDearManScripts,
+  updateDearManScript,
+  deleteDearManScript,
+  logActivity,
+} from "@/hooks/use-entries";
 
 interface Script {
   id: string;
   title: string;
-  context: string;
-  describe: string;
-  express: string;
-  assert: string;
-  reinforce: string;
-  mindful: string;
-  appearConfident: string;
-  negotiate: string;
-  createdAt: Date;
+  situation_context: string | null;
+  describe_text: string | null;
+  express_text: string | null;
+  assert_text: string | null;
+  reinforce_text: string | null;
+  mindful_notes: string | null;
+  appear_confident: string | null;
+  negotiate_text: string | null;
+  created_at: string;
   used: boolean;
+  used_at: string | null;
 }
 
 const DEAR_MAN_SECTIONS = [
@@ -98,6 +106,23 @@ export default function DearManPage() {
   const [openSections, setOpenSections] = useState<string[]>(["describe"]);
   const [scripts, setScripts] = useState<Script[]>([]);
   const [copied, setCopied] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
+
+  // Fetch scripts on mount
+  useEffect(() => {
+    async function fetchScripts() {
+      try {
+        const data = await getDearManScripts();
+        setScripts(data);
+      } catch (error) {
+        console.error('Failed to fetch scripts:', error);
+      } finally {
+        setIsLoading(false);
+      }
+    }
+    fetchScripts();
+  }, []);
 
   const updateSection = (key: string, value: string) => {
     setSections({ ...sections, [key]: value });
@@ -121,37 +146,96 @@ export default function DearManPage() {
     setTimeout(() => setCopied(false), 2000);
   };
 
-  const saveScript = () => {
-    const newScript: Script = {
-      id: crypto.randomUUID(),
+  const saveScript = async () => {
+    setIsSaving(true);
+    const tempId = `temp-${Date.now()}`;
+    const tempScript: Script = {
+      id: tempId,
       title: title || "Untitled Script",
-      context,
-      describe: sections.describe,
-      express: sections.express,
-      assert: sections.assert,
-      reinforce: sections.reinforce,
-      mindful: sections.mindful,
-      appearConfident: sections.appearConfident,
-      negotiate: sections.negotiate,
-      createdAt: new Date(),
+      situation_context: context,
+      describe_text: sections.describe,
+      express_text: sections.express,
+      assert_text: sections.assert,
+      reinforce_text: sections.reinforce,
+      mindful_notes: sections.mindful,
+      appear_confident: sections.appearConfident,
+      negotiate_text: sections.negotiate,
+      created_at: new Date().toISOString(),
       used: false,
+      used_at: null,
     };
-    setScripts([newScript, ...scripts]);
-    setTitle("");
-    setContext("");
-    setSections({
-      describe: "",
-      express: "",
-      assert: "",
-      reinforce: "",
-      mindful: "",
-      appearConfident: "",
-      negotiate: "",
-    });
+
+    // Optimistic update
+    setScripts(prev => [tempScript, ...prev]);
+
+    try {
+      const result = await createDearManScript({
+        title: title || "Untitled Script",
+        situation_context: context || undefined,
+        describe_text: sections.describe || undefined,
+        express_text: sections.express || undefined,
+        assert_text: sections.assert || undefined,
+        reinforce_text: sections.reinforce || undefined,
+        mindful_notes: sections.mindful || undefined,
+        appear_confident: sections.appearConfident || undefined,
+        negotiate_text: sections.negotiate || undefined,
+      });
+
+      // Replace temp with real entry
+      setScripts(prev => prev.map(s => s.id === tempId ? result : s));
+
+      // Log activity for streak tracking
+      await logActivity('interpersonal', 'dear-man');
+
+      // Reset form
+      setTitle("");
+      setContext("");
+      setSections({
+        describe: "",
+        express: "",
+        assert: "",
+        reinforce: "",
+        mindful: "",
+        appearConfident: "",
+        negotiate: "",
+      });
+    } catch (error) {
+      console.error('Failed to save script:', error);
+      // Rollback
+      setScripts(prev => prev.filter(s => s.id !== tempId));
+    } finally {
+      setIsSaving(false);
+    }
   };
 
-  const markAsUsed = (id: string) => {
-    setScripts(scripts.map((s) => (s.id === id ? { ...s, used: true } : s)));
+  const markAsUsed = async (id: string) => {
+    const previousScripts = [...scripts];
+    
+    // Optimistic update
+    setScripts(scripts.map((s) => (s.id === id ? { ...s, used: true, used_at: new Date().toISOString() } : s)));
+
+    try {
+      await updateDearManScript(id, { used: true, used_at: new Date().toISOString() });
+    } catch (error) {
+      console.error('Failed to mark as used:', error);
+      // Rollback
+      setScripts(previousScripts);
+    }
+  };
+
+  const handleDelete = async (id: string) => {
+    const previousScripts = [...scripts];
+    
+    // Optimistic update
+    setScripts(scripts.filter(s => s.id !== id));
+
+    try {
+      await deleteDearManScript(id);
+    } catch (error) {
+      console.error('Failed to delete script:', error);
+      // Rollback
+      setScripts(previousScripts);
+    }
   };
 
   return (
@@ -269,14 +353,35 @@ export default function DearManPage() {
             </Card>
           )}
 
-          <Button onClick={saveScript} className="w-full bg-emerald-600 hover:bg-emerald-700 text-white">
-            Save Script
+          <Button 
+            onClick={saveScript} 
+            disabled={isSaving}
+            className="w-full bg-emerald-600 hover:bg-emerald-700 text-white"
+          >
+            {isSaving ? (
+              <>
+                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                Saving...
+              </>
+            ) : (
+              "Save Script"
+            )}
           </Button>
 
-          {scripts.length > 0 && (
+          {isLoading ? (
+            <Card className="border-stone-200">
+              <CardContent className="flex items-center justify-center py-8">
+                <Loader2 className="h-6 w-6 animate-spin text-emerald-600" />
+                <span className="ml-2 text-stone-600">Loading scripts...</span>
+              </CardContent>
+            </Card>
+          ) : scripts.length > 0 && (
             <Card className="border-stone-200">
               <CardHeader>
-                <CardTitle className="text-stone-900">Saved Scripts</CardTitle>
+                <div className="flex items-center gap-2">
+                  <Clock className="h-5 w-5 text-stone-500" />
+                  <CardTitle className="text-stone-900">Saved Scripts</CardTitle>
+                </div>
               </CardHeader>
               <CardContent>
                 <div className="space-y-3">
@@ -290,23 +395,33 @@ export default function DearManPage() {
                         <div>
                           <p className="font-medium text-stone-900">{script.title}</p>
                           <p className="text-sm text-stone-500">
-                            {new Date(script.createdAt).toLocaleDateString()}
+                            {new Date(script.created_at).toLocaleDateString()}
                             {script.used && (
                               <span className="ml-2 text-emerald-600">Used</span>
                             )}
                           </p>
                         </div>
                       </div>
-                      {!script.used && (
+                      <div className="flex items-center gap-2">
+                        {!script.used && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => markAsUsed(script.id)}
+                            className="bg-transparent"
+                          >
+                            Mark as Used
+                          </Button>
+                        )}
                         <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => markAsUsed(script.id)}
-                          className="bg-transparent"
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => handleDelete(script.id)}
+                          className="bg-transparent text-stone-400 hover:text-red-500"
                         >
-                          Mark as Used
+                          <Trash2 className="h-4 w-4" />
                         </Button>
-                      )}
+                      </div>
                     </div>
                   ))}
                 </div>

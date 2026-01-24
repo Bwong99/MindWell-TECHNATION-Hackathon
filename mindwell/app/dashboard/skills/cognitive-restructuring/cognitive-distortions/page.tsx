@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import {
@@ -17,8 +17,17 @@ import {
   Brain,
   Search,
   CheckCircle2,
+  Loader2,
+  Trash2,
+  Clock,
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
+import {
+  createCognitiveEntry,
+  getCognitiveEntries,
+  deleteCognitiveEntry,
+  logActivity,
+} from "@/hooks/use-entries";
 
 const cognitiveDistortions = [
   {
@@ -127,11 +136,35 @@ const categories = [
   { id: "blame", label: "Blame" },
 ];
 
+interface SavedEntry {
+  id: string;
+  distortions_identified: string[];
+  created_at: string;
+}
+
 export default function CognitiveDistortionsPage() {
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("all");
   const [expandedDistortion, setExpandedDistortion] = useState<string | null>(null);
   const [identifiedDistortions, setIdentifiedDistortions] = useState<string[]>([]);
+  const [savedEntries, setSavedEntries] = useState<SavedEntry[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
+
+  // Fetch saved entries on mount
+  useEffect(() => {
+    async function fetchEntries() {
+      try {
+        const data = await getCognitiveEntries('distortions');
+        setSavedEntries(data as SavedEntry[]);
+      } catch (error) {
+        console.error('Failed to fetch entries:', error);
+      } finally {
+        setIsLoading(false);
+      }
+    }
+    fetchEntries();
+  }, []);
 
   const filteredDistortions = cognitiveDistortions.filter((d) => {
     const matchesSearch =
@@ -145,6 +178,75 @@ export default function CognitiveDistortionsPage() {
     setIdentifiedDistortions((prev) =>
       prev.includes(id) ? prev.filter((i) => i !== id) : [...prev, id]
     );
+  };
+
+  const handleSaveIdentified = async () => {
+    if (identifiedDistortions.length === 0) return;
+    
+    setIsSaving(true);
+    const tempId = `temp-${Date.now()}`;
+    const tempEntry: SavedEntry = {
+      id: tempId,
+      distortions_identified: identifiedDistortions,
+      created_at: new Date().toISOString(),
+    };
+    
+    // Optimistic update
+    setSavedEntries(prev => [tempEntry, ...prev]);
+    
+    try {
+      const distortionNames = identifiedDistortions.map(id => 
+        cognitiveDistortions.find(d => d.id === id)?.name || id
+      );
+      
+      const result = await createCognitiveEntry({
+        entry_type: 'distortions',
+        original_thought: `Identified ${distortionNames.length} cognitive distortion patterns`,
+        distortions_identified: distortionNames,
+      });
+      
+      // Replace temp with actual
+      setSavedEntries(prev => prev.map(e => e.id === tempId ? { ...result, distortions_identified: result.distortions_identified || [] } as SavedEntry : e));
+      
+      // Log activity for streak
+      await logActivity('cognitive-restructuring', 'cognitive-distortions');
+      
+      // Clear selection
+      setIdentifiedDistortions([]);
+    } catch (error) {
+      console.error('Failed to save entry:', error);
+      // Rollback
+      setSavedEntries(prev => prev.filter(e => e.id !== tempId));
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleDeleteEntry = async (id: string) => {
+    const entryToDelete = savedEntries.find(e => e.id === id);
+    if (!entryToDelete) return;
+    
+    // Optimistic update
+    setSavedEntries(prev => prev.filter(e => e.id !== id));
+    
+    try {
+      await deleteCognitiveEntry(id);
+    } catch (error) {
+      console.error('Failed to delete entry:', error);
+      // Rollback
+      if (entryToDelete) {
+        setSavedEntries(prev => [entryToDelete, ...prev]);
+      }
+    }
+  };
+
+  const formatDate = (dateString: string) => {
+    return new Date(dateString).toLocaleDateString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+    });
   };
 
   return (
@@ -301,11 +403,61 @@ export default function CognitiveDistortionsPage() {
                       Awareness is the first step. Try using the Thought Challenging exercise
                       to work with these patterns.
                     </p>
-                    <Link href="/skills/cognitive-restructuring/thought-challenging">
-                      <Button className="mt-3 bg-emerald-600 hover:bg-emerald-700">
-                        Practice Thought Challenging
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      <Button 
+                        onClick={handleSaveIdentified}
+                        disabled={isSaving}
+                        className="bg-emerald-600 hover:bg-emerald-700"
+                      >
+                        {isSaving ? (
+                          <>
+                            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                            Saving...
+                          </>
+                        ) : (
+                          'Save Identified Patterns'
+                        )}
                       </Button>
-                    </Link>
+                      <Link href="/dashboard/skills/cognitive-restructuring/fact-checking">
+                        <Button variant="outline" className="bg-transparent">
+                          Practice Thought Challenging
+                        </Button>
+                      </Link>
+                    </div>
+                  </div>
+                )}
+
+                {/* Saved Entries History */}
+                {!isLoading && savedEntries.length > 0 && (
+                  <div className="mt-6 border-t border-gray-200 pt-6">
+                    <h4 className="font-semibold text-gray-900 mb-3">Your Previous Identifications</h4>
+                    <div className="space-y-3">
+                      {savedEntries.slice(0, 5).map((entry) => (
+                        <div key={entry.id} className="flex items-start justify-between gap-3 p-3 bg-gray-50 rounded-lg">
+                          <div className="flex-1">
+                            <div className="flex items-center gap-2 text-xs text-gray-500 mb-1">
+                              <Clock className="h-3 w-3" />
+                              {formatDate(entry.created_at)}
+                            </div>
+                            <div className="flex flex-wrap gap-1">
+                              {entry.distortions_identified?.map((d, i) => (
+                                <Badge key={i} variant="secondary" className="text-xs">
+                                  {d}
+                                </Badge>
+                              ))}
+                            </div>
+                          </div>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={() => handleDeleteEntry(entry.id)}
+                            className="h-8 w-8 text-gray-400 hover:text-red-500 bg-transparent"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 )}
               </CardContent>

@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
-import { ArrowLeft, Plus, Trash2, Edit, User, Users, Briefcase, Heart, UserCircle } from "lucide-react";
+import { ArrowLeft, Plus, Trash2, Edit, User, Users, Briefcase, Heart, UserCircle, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -11,20 +11,31 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import {
+  createBoundaryAudit,
+  getBoundaryAudits,
+  updateBoundaryAudit,
+  deleteBoundaryAudit,
+  logActivity,
+} from "@/hooks/use-entries";
 
-interface BoundaryAudit {
+interface BoundaryAuditEntry {
   id: string;
-  name: string;
-  relationshipType: string;
-  status: "appropriate" | "too-loose" | "too-rigid";
-  boundaries: {
-    time: { checked: boolean; notes: string };
-    emotional: { checked: boolean; notes: string };
-    physical: { checked: boolean; notes: string };
-    material: { checked: boolean; notes: string };
-    digital: { checked: boolean; notes: string };
-  };
-  actionItems: string;
+  person_name: string;
+  relationship_type: string | null;
+  boundary_status: string;
+  specific_boundaries: string[] | null;
+  action_items: string[] | null;
+  created_at: string;
+}
+
+// Local form state uses different structure for boundaries
+interface BoundaryFormState {
+  time: { checked: boolean; notes: string };
+  emotional: { checked: boolean; notes: string };
+  physical: { checked: boolean; notes: string };
+  material: { checked: boolean; notes: string };
+  digital: { checked: boolean; notes: string };
 }
 
 const RELATIONSHIP_TYPES = [
@@ -58,14 +69,16 @@ const getStatusBadge = (status: string) => {
 };
 
 export default function BoundaryAuditsPage() {
-  const [audits, setAudits] = useState<BoundaryAudit[]>([]);
+  const [audits, setAudits] = useState<BoundaryAuditEntry[]>([]);
   const [isAddOpen, setIsAddOpen] = useState(false);
-  const [editingAudit, setEditingAudit] = useState<BoundaryAudit | null>(null);
+  const [editingAuditId, setEditingAuditId] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
 
   const [name, setName] = useState("");
   const [relationshipType, setRelationshipType] = useState("");
   const [status, setStatus] = useState<"appropriate" | "too-loose" | "too-rigid">("appropriate");
-  const [boundaries, setBoundaries] = useState<BoundaryAudit["boundaries"]>({
+  const [boundaries, setBoundaries] = useState<BoundaryFormState>({
     time: { checked: false, notes: "" },
     emotional: { checked: false, notes: "" },
     physical: { checked: false, notes: "" },
@@ -73,6 +86,49 @@ export default function BoundaryAuditsPage() {
     digital: { checked: false, notes: "" },
   });
   const [actionItems, setActionItems] = useState("");
+
+  // Fetch audits on mount
+  useEffect(() => {
+    async function fetchAudits() {
+      try {
+        const data = await getBoundaryAudits();
+        setAudits(data);
+      } catch (error) {
+        console.error('Failed to fetch boundary audits:', error);
+      } finally {
+        setIsLoading(false);
+      }
+    }
+    fetchAudits();
+  }, []);
+
+  // Helper to convert form boundaries to array for DB
+  const boundariesToArray = (): string[] => {
+    return Object.entries(boundaries)
+      .filter(([_, val]) => val.checked)
+      .map(([key, val]) => val.notes ? `${key}: ${val.notes}` : key);
+  };
+
+  // Helper to convert DB array back to form state
+  const arrayToBoundaries = (arr: string[] | null): BoundaryFormState => {
+    const result: BoundaryFormState = {
+      time: { checked: false, notes: "" },
+      emotional: { checked: false, notes: "" },
+      physical: { checked: false, notes: "" },
+      material: { checked: false, notes: "" },
+      digital: { checked: false, notes: "" },
+    };
+    if (!arr) return result;
+    
+    arr.forEach(item => {
+      const [key, ...noteParts] = item.split(': ');
+      const boundaryKey = key as keyof BoundaryFormState;
+      if (result[boundaryKey]) {
+        result[boundaryKey] = { checked: true, notes: noteParts.join(': ') };
+      }
+    });
+    return result;
+  };
 
   const resetForm = () => {
     setName("");
@@ -86,46 +142,113 @@ export default function BoundaryAuditsPage() {
       digital: { checked: false, notes: "" },
     });
     setActionItems("");
-    setEditingAudit(null);
+    setEditingAuditId(null);
   };
 
-  const saveAudit = () => {
+  const saveAudit = async () => {
     if (!name.trim() || !relationshipType) return;
 
-    const audit: BoundaryAudit = {
-      id: editingAudit?.id || crypto.randomUUID(),
-      name,
-      relationshipType,
-      status,
-      boundaries,
-      actionItems,
-    };
+    setIsSaving(true);
+    const specificBoundaries = boundariesToArray();
+    const actionItemsArray = actionItems.trim() ? [actionItems.trim()] : [];
 
-    if (editingAudit) {
-      setAudits(audits.map((a) => (a.id === editingAudit.id ? audit : a)));
+    if (editingAuditId) {
+      // Update existing
+      const previousAudits = [...audits];
+      const updatedAudit: BoundaryAuditEntry = {
+        id: editingAuditId,
+        person_name: name,
+        relationship_type: relationshipType,
+        boundary_status: status,
+        specific_boundaries: specificBoundaries,
+        action_items: actionItemsArray,
+        created_at: audits.find(a => a.id === editingAuditId)?.created_at || new Date().toISOString(),
+      };
+
+      // Optimistic update
+      setAudits(audits.map(a => a.id === editingAuditId ? updatedAudit : a));
+
+      try {
+        await updateBoundaryAudit(editingAuditId, {
+          person_name: name,
+          relationship_type: relationshipType,
+          boundary_status: status,
+          specific_boundaries: specificBoundaries,
+          action_items: actionItemsArray,
+        });
+        resetForm();
+        setIsAddOpen(false);
+      } catch (error) {
+        console.error('Failed to update audit:', error);
+        setAudits(previousAudits);
+      }
     } else {
-      setAudits([...audits, audit]);
+      // Create new
+      const tempId = `temp-${Date.now()}`;
+      const tempAudit: BoundaryAuditEntry = {
+        id: tempId,
+        person_name: name,
+        relationship_type: relationshipType,
+        boundary_status: status,
+        specific_boundaries: specificBoundaries,
+        action_items: actionItemsArray,
+        created_at: new Date().toISOString(),
+      };
+
+      // Optimistic update
+      setAudits(prev => [...prev, tempAudit]);
+
+      try {
+        const result = await createBoundaryAudit({
+          person_name: name,
+          relationship_type: relationshipType,
+          boundary_status: status,
+          specific_boundaries: specificBoundaries,
+          action_items: actionItemsArray,
+        });
+
+        // Replace temp with real entry
+        setAudits(prev => prev.map(a => a.id === tempId ? result : a));
+
+        // Log activity for streak tracking
+        await logActivity('interpersonal', 'boundary-audits');
+
+        resetForm();
+        setIsAddOpen(false);
+      } catch (error) {
+        console.error('Failed to create audit:', error);
+        setAudits(prev => prev.filter(a => a.id !== tempId));
+      }
     }
 
-    resetForm();
-    setIsAddOpen(false);
+    setIsSaving(false);
   };
 
-  const startEdit = (audit: BoundaryAudit) => {
-    setEditingAudit(audit);
-    setName(audit.name);
-    setRelationshipType(audit.relationshipType);
-    setStatus(audit.status);
-    setBoundaries(audit.boundaries);
-    setActionItems(audit.actionItems);
+  const startEdit = (audit: BoundaryAuditEntry) => {
+    setEditingAuditId(audit.id);
+    setName(audit.person_name);
+    setRelationshipType(audit.relationship_type || "");
+    setStatus(audit.boundary_status as "appropriate" | "too-loose" | "too-rigid");
+    setBoundaries(arrayToBoundaries(audit.specific_boundaries));
+    setActionItems(audit.action_items?.join('\n') || "");
     setIsAddOpen(true);
   };
 
-  const deleteAudit = (id: string) => {
-    setAudits(audits.filter((a) => a.id !== id));
+  const deleteAudit = async (id: string) => {
+    const previousAudits = [...audits];
+    
+    // Optimistic update
+    setAudits(audits.filter(a => a.id !== id));
+
+    try {
+      await deleteBoundaryAudit(id);
+    } catch (error) {
+      console.error('Failed to delete audit:', error);
+      setAudits(previousAudits);
+    }
   };
 
-  const updateBoundary = (key: keyof BoundaryAudit["boundaries"], field: "checked" | "notes", value: boolean | string) => {
+  const updateBoundary = (key: keyof BoundaryFormState, field: "checked" | "notes", value: boolean | string) => {
     setBoundaries({
       ...boundaries,
       [key]: { ...boundaries[key], [field]: value },
@@ -133,9 +256,9 @@ export default function BoundaryAuditsPage() {
   };
 
   const getStatusCounts = () => ({
-    appropriate: audits.filter((a) => a.status === "appropriate").length,
-    tooLoose: audits.filter((a) => a.status === "too-loose").length,
-    tooRigid: audits.filter((a) => a.status === "too-rigid").length,
+    appropriate: audits.filter((a) => a.boundary_status === "appropriate").length,
+    tooLoose: audits.filter((a) => a.boundary_status === "too-loose").length,
+    tooRigid: audits.filter((a) => a.boundary_status === "too-rigid").length,
   });
 
   const counts = getStatusCounts();
@@ -164,7 +287,7 @@ export default function BoundaryAuditsPage() {
             </DialogTrigger>
             <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
               <DialogHeader>
-                <DialogTitle>{editingAudit ? "Edit" : "Add"} Person</DialogTitle>
+                <DialogTitle>{editingAuditId ? "Edit" : "Add"} Person</DialogTitle>
                 <DialogDescription>Assess your boundaries with this person</DialogDescription>
               </DialogHeader>
               <div className="space-y-4 pt-4">
@@ -248,8 +371,15 @@ export default function BoundaryAuditsPage() {
                   />
                 </div>
 
-                <Button onClick={saveAudit} className="w-full bg-emerald-600 hover:bg-emerald-700 text-white">
-                  {editingAudit ? "Update" : "Add"} Person
+                <Button onClick={saveAudit} disabled={isSaving} className="w-full bg-emerald-600 hover:bg-emerald-700 text-white">
+                  {isSaving ? (
+                    <>
+                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                      Saving...
+                    </>
+                  ) : (
+                    `${editingAuditId ? "Update" : "Add"} Person`
+                  )}
                 </Button>
               </div>
             </DialogContent>
@@ -279,7 +409,14 @@ export default function BoundaryAuditsPage() {
           </div>
         )}
 
-        {audits.length === 0 ? (
+        {isLoading ? (
+          <Card className="border-stone-200">
+            <CardContent className="flex items-center justify-center py-12">
+              <Loader2 className="h-6 w-6 animate-spin text-emerald-600" />
+              <span className="ml-2 text-stone-600">Loading audits...</span>
+            </CardContent>
+          </Card>
+        ) : audits.length === 0 ? (
           <Card className="border-stone-200 border-dashed">
             <CardContent className="pt-12 pb-12 text-center">
               <Users className="h-12 w-12 text-stone-300 mx-auto mb-4" />
@@ -294,15 +431,15 @@ export default function BoundaryAuditsPage() {
         ) : (
           <div className="space-y-3">
             {audits.map((audit) => {
-              const relType = RELATIONSHIP_TYPES.find((t) => t.value === audit.relationshipType);
+              const relType = RELATIONSHIP_TYPES.find((t) => t.value === audit.relationship_type);
               const Icon = relType?.icon || User;
               return (
                 <Card
                   key={audit.id}
                   className={`border-stone-200 border-l-4 ${
-                    audit.status === "appropriate"
+                    audit.boundary_status === "appropriate"
                       ? "border-l-emerald-500"
-                      : audit.status === "too-loose"
+                      : audit.boundary_status === "too-loose"
                       ? "border-l-amber-500"
                       : "border-l-red-500"
                   }`}
@@ -314,12 +451,12 @@ export default function BoundaryAuditsPage() {
                           <Icon className="h-5 w-5 text-stone-600" />
                         </div>
                         <div>
-                          <p className="font-medium text-stone-900">{audit.name}</p>
+                          <p className="font-medium text-stone-900">{audit.person_name}</p>
                           <p className="text-sm text-stone-500">{relType?.label}</p>
                         </div>
                       </div>
                       <div className="flex items-center gap-2">
-                        {getStatusBadge(audit.status)}
+                        {getStatusBadge(audit.boundary_status)}
                         <Button
                           variant="ghost"
                           size="icon"

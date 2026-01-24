@@ -1,13 +1,28 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
-import { ArrowLeft, ArrowRight } from "lucide-react";
+import { ArrowLeft, ArrowRight, Loader2, Trash2, Clock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Slider } from "@/components/ui/slider";
 import { Textarea } from "@/components/ui/textarea";
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from "recharts";
+import {
+  createRelationshipPie,
+  getRelationshipPies,
+  deleteRelationshipPie,
+  logActivity,
+} from "@/hooks/use-entries";
+
+interface RelationshipPieEntry {
+  id: string;
+  title: string;
+  current_priorities: Record<string, number>;
+  desired_priorities: Record<string, number>;
+  reflection: string | null;
+  created_at: string;
+}
 
 const CATEGORIES = [
   { key: "work", label: "Work/Career", color: "#3b82f6" },
@@ -28,6 +43,24 @@ export default function RelationshipPiePage() {
     Object.fromEntries(CATEGORIES.map((c) => [c.key, 12.5]))
   );
   const [reflection, setReflection] = useState("");
+  const [savedEntries, setSavedEntries] = useState<RelationshipPieEntry[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
+
+  // Fetch entries on mount
+  useEffect(() => {
+    async function fetchEntries() {
+      try {
+        const data = await getRelationshipPies();
+        setSavedEntries(data);
+      } catch (error) {
+        console.error('Failed to fetch relationship pies:', error);
+      } finally {
+        setIsLoading(false);
+      }
+    }
+    fetchEntries();
+  }, []);
 
   const normalizeValues = (
     values: Record<string, number>,
@@ -74,9 +107,61 @@ export default function RelationshipPiePage() {
     })).sort((a, b) => Math.abs(b.gap) - Math.abs(a.gap));
   };
 
-  const saveEntry = () => {
-    console.log("Saving relationship pie:", { currentValues, desiredValues, reflection });
-    setReflection("");
+  const saveEntry = async () => {
+    setIsSaving(true);
+    const tempId = `temp-${Date.now()}`;
+    const tempEntry: RelationshipPieEntry = {
+      id: tempId,
+      title: new Date().toLocaleDateString(),
+      current_priorities: currentValues,
+      desired_priorities: desiredValues,
+      reflection: reflection || null,
+      created_at: new Date().toISOString(),
+    };
+
+    // Optimistic update
+    setSavedEntries(prev => [tempEntry, ...prev]);
+
+    try {
+      const result = await createRelationshipPie({
+        title: new Date().toLocaleDateString(),
+        current_priorities: currentValues,
+        desired_priorities: desiredValues,
+        reflection: reflection || undefined,
+      });
+
+      // Replace temp with real entry
+      setSavedEntries(prev => prev.map(e => e.id === tempId ? result : e));
+
+      // Log activity for streak tracking
+      await logActivity('interpersonal', 'relationship-pie');
+
+      // Reset form
+      setReflection("");
+      setCurrentValues(Object.fromEntries(CATEGORIES.map((c) => [c.key, 12.5])));
+      setDesiredValues(Object.fromEntries(CATEGORIES.map((c) => [c.key, 12.5])));
+    } catch (error) {
+      console.error('Failed to save entry:', error);
+      // Rollback
+      setSavedEntries(prev => prev.filter(e => e.id !== tempId));
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleDelete = async (id: string) => {
+    const previousEntries = [...savedEntries];
+    
+    // Optimistic update
+    setSavedEntries(savedEntries.filter(e => e.id !== id));
+
+    try {
+      await deleteRelationshipPie(id);
+    } catch (error) {
+      console.error('Failed to delete entry:', error);
+      // Rollback
+      setSavedEntries(previousEntries);
+    }
   };
 
   return (
@@ -251,9 +336,69 @@ export default function RelationshipPiePage() {
           </CardContent>
         </Card>
 
-        <Button onClick={saveEntry} className="w-full bg-emerald-600 hover:bg-emerald-700 text-white">
-          Save Entry
+        <Button 
+          onClick={saveEntry} 
+          disabled={isSaving}
+          className="w-full bg-emerald-600 hover:bg-emerald-700 text-white"
+        >
+          {isSaving ? (
+            <>
+              <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+              Saving...
+            </>
+          ) : (
+            "Save Entry"
+          )}
         </Button>
+
+        {/* History Section */}
+        {isLoading ? (
+          <Card className="border-stone-200">
+            <CardContent className="flex items-center justify-center py-8">
+              <Loader2 className="h-6 w-6 animate-spin text-emerald-600" />
+              <span className="ml-2 text-stone-600">Loading history...</span>
+            </CardContent>
+          </Card>
+        ) : savedEntries.length > 0 && (
+          <Card className="border-stone-200">
+            <CardHeader>
+              <div className="flex items-center gap-2">
+                <Clock className="h-5 w-5 text-stone-500" />
+                <CardTitle className="text-stone-900">Past Entries</CardTitle>
+              </div>
+            </CardHeader>
+            <CardContent>
+              <div className="space-y-3">
+                {savedEntries.map((entry) => (
+                  <div
+                    key={entry.id}
+                    className="flex items-center justify-between p-3 bg-stone-50 rounded-lg border border-stone-200"
+                  >
+                    <div>
+                      <p className="font-medium text-stone-900">{entry.title}</p>
+                      <p className="text-sm text-stone-500">
+                        {new Date(entry.created_at).toLocaleDateString()}
+                      </p>
+                      {entry.reflection && (
+                        <p className="text-sm text-stone-600 mt-1 line-clamp-1">
+                          {entry.reflection}
+                        </p>
+                      )}
+                    </div>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => handleDelete(entry.id)}
+                      className="bg-transparent text-stone-400 hover:text-red-500"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+        )}
       </div>
     </div>
   );

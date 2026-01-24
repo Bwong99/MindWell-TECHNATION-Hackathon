@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
-import { ArrowLeft, Info, Trash2, ChevronDown, ChevronUp } from "lucide-react";
+import { ArrowLeft, Info, Trash2, ChevronDown, ChevronUp, Loader2, Clock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
@@ -11,6 +11,12 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import {
+  createInnerChildLetter,
+  getInnerChildLetters,
+  deleteInnerChildLetter,
+  logActivity,
+} from "@/hooks/use-entries";
 
 const EMOTIONS = [
   "Sad",
@@ -34,30 +40,37 @@ const WRITING_PROMPTS = [
 ];
 
 interface Letter {
-  id: number;
-  targetAge: number;
-  content: string;
-  emotions: string[];
-  date: string;
+  id: string;
+  target_age: number | null;
+  letter_content: string;
+  emotions_felt: string[] | null;
+  created_at: string;
 }
-
-const mockLetters: Letter[] = [
-  {
-    id: 1,
-    targetAge: 8,
-    content: "Dear 8-year-old me,\n\nI want you to know that you are enough, just as you are...",
-    emotions: ["Compassionate", "Loving"],
-    date: "3 days ago",
-  },
-];
 
 export default function InnerChildLetterPage() {
   const [targetAge, setTargetAge] = useState<number>(10);
   const [letterContent, setLetterContent] = useState("");
   const [selectedEmotions, setSelectedEmotions] = useState<string[]>([]);
-  const [letters, setLetters] = useState<Letter[]>(mockLetters);
+  const [letters, setLetters] = useState<Letter[]>([]);
   const [showPrompts, setShowPrompts] = useState(true);
-  const [expandedLetter, setExpandedLetter] = useState<number | null>(null);
+  const [expandedLetter, setExpandedLetter] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
+
+  // Fetch letters on mount
+  useEffect(() => {
+    async function fetchLetters() {
+      try {
+        const data = await getInnerChildLetters();
+        setLetters(data);
+      } catch (error) {
+        console.error('Failed to fetch letters:', error);
+      } finally {
+        setIsLoading(false);
+      }
+    }
+    fetchLetters();
+  }, []);
 
   const toggleEmotion = (emotion: string) => {
     setSelectedEmotions((prev) =>
@@ -67,25 +80,61 @@ export default function InnerChildLetterPage() {
     );
   };
 
-  const saveLetter = () => {
+  const saveLetter = async () => {
     if (!letterContent.trim()) return;
 
-    const newLetter: Letter = {
-      id: Date.now(),
-      targetAge,
-      content: letterContent,
-      emotions: selectedEmotions,
-      date: "Just now",
+    setIsSaving(true);
+    const tempId = `temp-${Date.now()}`;
+    const tempLetter: Letter = {
+      id: tempId,
+      target_age: targetAge,
+      letter_content: letterContent,
+      emotions_felt: selectedEmotions.length > 0 ? selectedEmotions : null,
+      created_at: new Date().toISOString(),
     };
 
-    setLetters([newLetter, ...letters]);
-    setLetterContent("");
-    setSelectedEmotions([]);
-    setTargetAge(10);
+    // Optimistic update
+    setLetters(prev => [tempLetter, ...prev]);
+
+    try {
+      const result = await createInnerChildLetter({
+        target_age: targetAge,
+        letter_content: letterContent,
+        emotions_felt: selectedEmotions.length > 0 ? selectedEmotions : undefined,
+      });
+
+      // Replace temp with real entry
+      setLetters(prev => prev.map(l => l.id === tempId ? result : l));
+
+      // Log activity for streak tracking
+      await logActivity('self-compassion', 'inner-child-letter');
+
+      // Reset form
+      setLetterContent("");
+      setSelectedEmotions([]);
+      setTargetAge(10);
+    } catch (error) {
+      console.error('Failed to save letter:', error);
+      // Rollback
+      setLetters(prev => prev.filter(l => l.id !== tempId));
+    } finally {
+      setIsSaving(false);
+    }
   };
 
-  const deleteLetter = (id: number) => {
-    setLetters(letters.filter((l) => l.id !== id));
+  const handleDelete = async (id: string) => {
+    const previousLetters = [...letters];
+    
+    // Optimistic update
+    setLetters(letters.filter(l => l.id !== id));
+
+    try {
+      await deleteInnerChildLetter(id);
+    } catch (error) {
+      console.error('Failed to delete letter:', error);
+      // Rollback
+      setLetters(previousLetters);
+    }
   };
 
   return (
@@ -236,16 +285,33 @@ export default function InnerChildLetterPage() {
 
           <Button
             onClick={saveLetter}
-            disabled={!letterContent.trim()}
+            disabled={!letterContent.trim() || isSaving}
             className="w-full bg-pink-600 hover:bg-pink-700"
           >
-            Save Letter
+            {isSaving ? (
+              <>
+                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                Saving...
+              </>
+            ) : (
+              "Save Letter"
+            )}
           </Button>
 
           {/* Past Letters */}
-          {letters.length > 0 && (
+          {isLoading ? (
+            <Card className="border-stone-200 mt-8">
+              <CardContent className="flex items-center justify-center py-8">
+                <Loader2 className="h-6 w-6 animate-spin text-pink-600" />
+                <span className="ml-2 text-stone-600">Loading letters...</span>
+              </CardContent>
+            </Card>
+          ) : letters.length > 0 && (
             <section className="mt-8">
-              <h2 className="font-semibold text-stone-900 mb-4">Past Letters</h2>
+              <div className="flex items-center gap-2 mb-4">
+                <Clock className="h-5 w-5 text-stone-500" />
+                <h2 className="font-semibold text-stone-900">Past Letters</h2>
+              </div>
               <div className="space-y-4">
                 {letters.map((letter) => (
                   <Card key={letter.id} className="border-stone-200">
@@ -253,9 +319,11 @@ export default function InnerChildLetterPage() {
                       <div className="flex items-start justify-between">
                         <div>
                           <CardTitle className="text-base text-stone-900">
-                            To {letter.targetAge}-year-old me
+                            To {letter.target_age}-year-old me
                           </CardTitle>
-                          <CardDescription>{letter.date}</CardDescription>
+                          <CardDescription>
+                            {new Date(letter.created_at).toLocaleDateString()}
+                          </CardDescription>
                         </div>
                         <div className="flex items-center gap-2">
                           <Button
@@ -277,7 +345,7 @@ export default function InnerChildLetterPage() {
                           <Button
                             variant="ghost"
                             size="icon"
-                            onClick={() => deleteLetter(letter.id)}
+                            onClick={() => handleDelete(letter.id)}
                             className="bg-transparent text-stone-400 hover:text-red-500"
                           >
                             <Trash2 className="h-4 w-4" />
@@ -288,11 +356,11 @@ export default function InnerChildLetterPage() {
                     {expandedLetter === letter.id && (
                       <CardContent>
                         <p className="whitespace-pre-wrap text-stone-700 font-serif">
-                          {letter.content}
+                          {letter.letter_content}
                         </p>
-                        {letter.emotions.length > 0 && (
+                        {letter.emotions_felt && letter.emotions_felt.length > 0 && (
                           <div className="flex flex-wrap gap-1 mt-4">
-                            {letter.emotions.map((emotion) => (
+                            {letter.emotions_felt.map((emotion) => (
                               <Badge key={emotion} variant="secondary">
                                 {emotion}
                               </Badge>
@@ -304,11 +372,11 @@ export default function InnerChildLetterPage() {
                     {expandedLetter !== letter.id && (
                       <CardContent className="pt-0">
                         <p className="text-stone-500 text-sm line-clamp-2">
-                          {letter.content.slice(0, 150)}...
+                          {letter.letter_content.slice(0, 150)}...
                         </p>
-                        {letter.emotions.length > 0 && (
+                        {letter.emotions_felt && letter.emotions_felt.length > 0 && (
                           <div className="flex flex-wrap gap-1 mt-2">
-                            {letter.emotions.map((emotion) => (
+                            {letter.emotions_felt.map((emotion) => (
                               <Badge key={emotion} variant="secondary" className="text-xs">
                                 {emotion}
                               </Badge>

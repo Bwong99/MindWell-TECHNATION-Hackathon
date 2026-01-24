@@ -1,13 +1,18 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
-import { ArrowLeft, Info, Plus, X, Shuffle, Coffee, Utensils, Cake } from "lucide-react";
+import { ArrowLeft, Info, Plus, X, Shuffle, Coffee, Utensils, Cake, Loader2, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Badge } from "@/components/ui/badge";
+import {
+  saveSelfCareMenu,
+  getSelfCareMenu,
+  logActivity,
+} from "@/hooks/use-entries";
 
 interface SelfCareMenu {
   appetizers: string[];
@@ -57,6 +62,33 @@ export default function SelfCareMenuPage() {
     item: string;
   } | null>(null);
 
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
+  const [saveSuccess, setSaveSuccess] = useState(false);
+  const [hasExistingMenu, setHasExistingMenu] = useState(false);
+
+  // Fetch existing menu on mount
+  useEffect(() => {
+    async function fetchMenu() {
+      try {
+        const data = await getSelfCareMenu();
+        if (data) {
+          setMenu({
+            appetizers: data.appetizers || DEFAULT_APPETIZERS,
+            entrees: data.entrees || DEFAULT_ENTREES,
+            desserts: data.desserts || DEFAULT_DESSERTS,
+          });
+          setHasExistingMenu(true);
+        }
+      } catch (error) {
+        console.error('Failed to fetch menu:', error);
+      } finally {
+        setIsLoading(false);
+      }
+    }
+    fetchMenu();
+  }, []);
+
   const addItem = (category: keyof SelfCareMenu) => {
     const newItem = newItems[category].trim();
     if (!newItem) return;
@@ -104,10 +136,40 @@ export default function SelfCareMenuPage() {
     });
   };
 
-  const saveMenu = () => {
-    console.log("Saving menu:", menu);
-    // In a real app, this would save to the database
+  const saveMenu = async () => {
+    setIsSaving(true);
+    setSaveSuccess(false);
+
+    try {
+      await saveSelfCareMenu({
+        appetizers: menu.appetizers,
+        entrees: menu.entrees,
+        desserts: menu.desserts,
+      });
+
+      // Log activity for streak tracking
+      await logActivity('self-compassion', 'self-care-menu');
+
+      setHasExistingMenu(true);
+      setSaveSuccess(true);
+      
+      // Reset success indicator after 2 seconds
+      setTimeout(() => setSaveSuccess(false), 2000);
+    } catch (error) {
+      console.error('Failed to save menu:', error);
+    } finally {
+      setIsSaving(false);
+    }
   };
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen bg-stone-50 flex items-center justify-center">
+        <Loader2 className="h-8 w-8 animate-spin text-emerald-600" />
+        <span className="ml-2 text-stone-600">Loading menu...</span>
+      </div>
+    );
+  }
 
   const getCategoryIcon = (category: keyof SelfCareMenu) => {
     switch (category) {
@@ -291,8 +353,26 @@ export default function SelfCareMenuPage() {
         </div>
 
         {/* Save Button */}
-        <Button onClick={saveMenu} className="w-full mt-6 bg-emerald-600 hover:bg-emerald-700">
-          Save Menu
+        <Button 
+          onClick={saveMenu} 
+          disabled={isSaving}
+          className="w-full mt-6 bg-emerald-600 hover:bg-emerald-700"
+        >
+          {isSaving ? (
+            <>
+              <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+              Saving...
+            </>
+          ) : saveSuccess ? (
+            <>
+              <Check className="h-4 w-4 mr-2" />
+              Saved!
+            </>
+          ) : hasExistingMenu ? (
+            "Update Menu"
+          ) : (
+            "Save Menu"
+          )}
         </Button>
 
         {/* Tips */}
