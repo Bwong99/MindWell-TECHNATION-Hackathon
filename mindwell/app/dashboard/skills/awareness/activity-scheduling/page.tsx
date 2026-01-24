@@ -1,7 +1,7 @@
 "use client"
 
-import { useState } from "react"
-import { Plus, ArrowUp, ArrowDown, Minus } from "lucide-react"
+import { useState, useEffect } from "react"
+import { Plus, ArrowUp, ArrowDown, Minus, Trash2, Loader2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
@@ -16,6 +16,12 @@ import {
 } from "@/components/ui/select"
 import { Badge } from "@/components/ui/badge"
 import { PageHeader } from "@/components/shared/page-header"
+import {
+  createActivityEntry,
+  getActivityEntries,
+  deleteActivityEntry,
+  logActivity,
+} from "@/hooks/use-entries"
 
 const activityTypes = [
   { value: "mastery", label: "Mastery", description: "Skill-building, accomplishments", color: "bg-blue-500" },
@@ -24,24 +30,34 @@ const activityTypes = [
 ]
 
 interface Activity {
-  id: number
-  name: string
-  type: string
-  startTime: string
-  endTime: string
-  moodBefore: number
-  moodAfter: number
-  notes: string
+  id: string
+  activity_name: string
+  activity_type: string | null
+  start_time: string
+  end_time: string | null
+  mood_before: number | null
+  mood_after: number | null
+  notes: string | null
 }
 
-const mockActivities: Activity[] = [
-  { id: 1, name: "Morning workout", type: "mastery", startTime: "07:00", endTime: "08:00", moodBefore: 5, moodAfter: 8, notes: "Felt energized after" },
-  { id: 2, name: "Work meetings", type: "necessary", startTime: "09:00", endTime: "12:00", moodBefore: 6, moodAfter: 5, notes: "Long but productive" },
-  { id: 3, name: "Lunch with friend", type: "pleasure", startTime: "12:30", endTime: "13:30", moodBefore: 5, moodAfter: 7, notes: "Great conversation" },
-]
+// Helper to format time from ISO string to HH:MM
+function formatTimeFromISO(isoString: string): string {
+  const date = new Date(isoString)
+  return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false })
+}
+
+// Helper to create ISO datetime from time string (HH:MM)
+function createISOFromTime(timeString: string): string {
+  const today = new Date()
+  const [hours, minutes] = timeString.split(":")
+  today.setHours(parseInt(hours), parseInt(minutes), 0, 0)
+  return today.toISOString()
+}
 
 export default function ActivitySchedulingPage() {
-  const [activities, setActivities] = useState<Activity[]>(mockActivities)
+  const [activities, setActivities] = useState<Activity[]>([])
+  const [isLoading, setIsLoading] = useState(true)
+  const [isSaving, setIsSaving] = useState(false)
   const [showForm, setShowForm] = useState(false)
   const [formData, setFormData] = useState({
     name: "",
@@ -52,6 +68,21 @@ export default function ActivitySchedulingPage() {
     moodAfter: [5],
     notes: "",
   })
+
+  // Fetch entries on mount
+  useEffect(() => {
+    async function fetchActivities() {
+      try {
+        const data = await getActivityEntries(30)
+        setActivities(data as Activity[])
+      } catch (error) {
+        console.error("Failed to fetch activities:", error)
+      } finally {
+        setIsLoading(false)
+      }
+    }
+    fetchActivities()
+  }, [])
 
   const getMoodChange = (before: number, after: number) => {
     const diff = after - before
@@ -64,18 +95,30 @@ export default function ActivitySchedulingPage() {
     return activityTypes.find((t) => t.value === type)?.color || "bg-gray-500"
   }
 
-  const handleSave = () => {
-    const newActivity: Activity = {
-      id: Date.now(),
-      name: formData.name,
-      type: formData.type,
-      startTime: formData.startTime,
-      endTime: formData.endTime,
-      moodBefore: formData.moodBefore[0],
-      moodAfter: formData.moodAfter[0],
-      notes: formData.notes,
+  const handleSave = async () => {
+    if (!formData.name || !formData.type || !formData.startTime) return
+
+    setIsSaving(true)
+
+    // Create optimistic entry
+    const optimisticEntry: Activity = {
+      id: `temp-${Date.now()}`,
+      activity_name: formData.name,
+      activity_type: formData.type,
+      start_time: createISOFromTime(formData.startTime),
+      end_time: formData.endTime ? createISOFromTime(formData.endTime) : null,
+      mood_before: formData.moodBefore[0],
+      mood_after: formData.moodAfter[0],
+      notes: formData.notes || null,
     }
-    setActivities([...activities, newActivity].sort((a, b) => a.startTime.localeCompare(b.startTime)))
+
+    // Add optimistic entry and sort
+    setActivities(prev =>
+      [...prev, optimisticEntry].sort((a, b) => a.start_time.localeCompare(b.start_time))
+    )
+    setShowForm(false)
+
+    // Reset form
     setFormData({
       name: "",
       type: "",
@@ -85,19 +128,78 @@ export default function ActivitySchedulingPage() {
       moodAfter: [5],
       notes: "",
     })
-    setShowForm(false)
+
+    try {
+      // Save to database
+      const savedEntry = await createActivityEntry({
+        activity_name: optimisticEntry.activity_name,
+        activity_type: optimisticEntry.activity_type ?? undefined,
+        start_time: optimisticEntry.start_time,
+        end_time: optimisticEntry.end_time ?? undefined,
+        mood_before: optimisticEntry.mood_before ?? undefined,
+        mood_after: optimisticEntry.mood_after ?? undefined,
+        notes: optimisticEntry.notes ?? undefined,
+      })
+
+      // Replace optimistic entry with real entry
+      setActivities(prev =>
+        prev.map(a => a.id === optimisticEntry.id ? savedEntry as Activity : a)
+          .sort((a, b) => a.start_time.localeCompare(b.start_time))
+      )
+
+      // Log activity for streak tracking
+      await logActivity("awareness", "activity-scheduling")
+    } catch (error) {
+      console.error("Failed to save activity:", error)
+      // Remove optimistic entry on error
+      setActivities(prev => prev.filter(a => a.id !== optimisticEntry.id))
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
+  const handleDelete = async (id: string) => {
+    // Don't delete optimistic entries
+    if (id.startsWith("temp-")) return
+
+    // Optimistic delete
+    const entryToDelete = activities.find(a => a.id === id)
+    setActivities(prev => prev.filter(a => a.id !== id))
+
+    try {
+      await deleteActivityEntry(id)
+    } catch (error) {
+      console.error("Failed to delete activity:", error)
+      // Restore entry on error
+      if (entryToDelete) {
+        setActivities(prev =>
+          [...prev, entryToDelete].sort((a, b) => a.start_time.localeCompare(b.start_time))
+        )
+      }
+    }
   }
 
   // Calculate insights
   const insights = activities.reduce((acc, activity) => {
-    const diff = activity.moodAfter - activity.moodBefore
-    if (!acc[activity.type]) {
-      acc[activity.type] = { total: 0, count: 0 }
+    const moodBefore = activity.mood_before ?? 5
+    const moodAfter = activity.mood_after ?? 5
+    const diff = moodAfter - moodBefore
+    const type = activity.activity_type || "other"
+    if (!acc[type]) {
+      acc[type] = { total: 0, count: 0 }
     }
-    acc[activity.type].total += diff
-    acc[activity.type].count += 1
+    acc[type].total += diff
+    acc[type].count += 1
     return acc
   }, {} as Record<string, { total: number; count: number }>)
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center min-h-[400px]">
+        <Loader2 className="w-8 h-8 animate-spin text-emerald-600" />
+      </div>
+    )
+  }
 
   return (
     <div className="space-y-6">
@@ -240,31 +342,45 @@ export default function ActivitySchedulingPage() {
         ) : (
           <div className="space-y-4">
             {activities.map((activity) => {
-              const moodChange = getMoodChange(activity.moodBefore, activity.moodAfter)
+              const moodBefore = activity.mood_before ?? 5
+              const moodAfter = activity.mood_after ?? 5
+              const moodChange = getMoodChange(moodBefore, moodAfter)
               const Icon = moodChange.icon
+              const startTime = formatTimeFromISO(activity.start_time)
+              const endTime = activity.end_time ? formatTimeFromISO(activity.end_time) : null
               return (
                 <div
                   key={activity.id}
                   className="flex items-start gap-4 p-4 bg-gray-50 rounded-lg"
                 >
-                  <div className={`w-1 h-full min-h-[60px] rounded-full ${getTypeColor(activity.type)}`} />
+                  <div className={`w-1 h-full min-h-[60px] rounded-full ${getTypeColor(activity.activity_type || "")}`} />
                   <div className="flex-1">
                     <div className="flex items-center justify-between">
                       <div>
-                        <h3 className="font-medium text-gray-900">{activity.name}</h3>
+                        <h3 className="font-medium text-gray-900">{activity.activity_name}</h3>
                         <p className="text-sm text-gray-500">
-                          {activity.startTime}
-                          {activity.endTime && ` - ${activity.endTime}`}
+                          {startTime}
+                          {endTime && ` - ${endTime}`}
                         </p>
                       </div>
                       <div className="flex items-center gap-2">
                         <Badge variant="secondary" className="text-xs">
-                          {activityTypes.find((t) => t.value === activity.type)?.label}
+                          {activityTypes.find((t) => t.value === activity.activity_type)?.label || "Other"}
                         </Badge>
                         <div className={`flex items-center gap-1 ${moodChange.color}`}>
                           <Icon size={16} />
                           <span className="text-sm font-medium">{moodChange.label}</span>
                         </div>
+                        {!activity.id.startsWith("temp-") && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => handleDelete(activity.id)}
+                            className="text-gray-400 hover:text-red-500 ml-1"
+                          >
+                            <Trash2 size={16} />
+                          </Button>
+                        )}
                       </div>
                     </div>
                     {activity.notes && (

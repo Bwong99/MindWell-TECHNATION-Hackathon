@@ -8,6 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Textarea } from "@/components/ui/textarea";
 import { Slider } from "@/components/ui/slider";
 import { motion, AnimatePresence } from "framer-motion";
+import { createExerciseSession, logActivity } from "@/hooks/use-entries";
 
 type Screen = "builder" | "visit" | "active" | "complete";
 
@@ -45,6 +46,8 @@ export default function SafePlacePage() {
   const [isPaused, setIsPaused] = useState(false);
   const [currentPromptIndex, setCurrentPromptIndex] = useState(0);
   const [moodAfter, setMoodAfter] = useState(5);
+  const [isSaving, setIsSaving] = useState(false);
+  const [sessionStartTime, setSessionStartTime] = useState<Date | null>(null);
   const intervalRef = useRef<NodeJS.Timeout | null>(null);
   const promptIntervalRef = useRef<NodeJS.Timeout | null>(null);
 
@@ -87,16 +90,37 @@ export default function SafePlacePage() {
     setCurrentPromptIndex(0);
     setScreen("active");
     setIsPaused(false);
+    setSessionStartTime(new Date());
   };
 
   const togglePause = () => setIsPaused(!isPaused);
 
   const endSession = () => setScreen("complete");
 
-  const saveSession = () => {
-    console.log("Saving visualization session:", { duration, moodAfter });
-    setScreen("visit");
-    setMoodAfter(5);
+  const saveSession = async () => {
+    setIsSaving(true);
+    try {
+      const durationSeconds = sessionStartTime
+        ? Math.round((new Date().getTime() - sessionStartTime.getTime()) / 1000)
+        : duration * 60;
+
+      await createExerciseSession({
+        exercise_type: "safe-place",
+        duration_seconds: durationSeconds,
+        mood_after: moodAfter,
+        metadata: { planned_duration: duration, safePlace },
+      });
+
+      await logActivity("emotional-regulation", "safe-place");
+
+      setScreen("visit");
+      setMoodAfter(5);
+      setSessionStartTime(null);
+    } catch (error) {
+      console.error("Failed to save visualization session:", error);
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const formatTime = (seconds: number) => {
@@ -299,8 +323,12 @@ export default function SafePlacePage() {
                     </div>
                   </div>
 
-                  <Button onClick={saveSession} className="w-full bg-emerald-600 hover:bg-emerald-700 text-white">
-                    Save Session
+                  <Button 
+                    onClick={saveSession} 
+                    className="w-full bg-emerald-600 hover:bg-emerald-700 text-white"
+                    disabled={isSaving}
+                  >
+                    {isSaving ? "Saving..." : "Save Session"}
                   </Button>
                 </CardContent>
               </Card>

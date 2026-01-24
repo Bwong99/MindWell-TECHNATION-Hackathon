@@ -10,6 +10,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Progress } from "@/components/ui/progress";
 import { Slider } from "@/components/ui/slider";
 import { motion, AnimatePresence } from "framer-motion";
+import { createExerciseSession, logActivity } from "@/hooks/use-entries";
 
 type Step = "intro" | "see" | "feel" | "hear" | "smell" | "taste" | "complete";
 
@@ -34,6 +35,8 @@ export default function Grounding54321Page() {
   });
   const [observeMentally, setObserveMentally] = useState(false);
   const [moodAfter, setMoodAfter] = useState(5);
+  const [isSaving, setIsSaving] = useState(false);
+  const [sessionStartTime, setSessionStartTime] = useState<Date | null>(null);
 
   const currentStepIndex = STEPS.findIndex((s) => s.key === step);
   const currentStepData = STEPS.find((s) => s.key === step);
@@ -46,12 +49,33 @@ export default function Grounding54321Page() {
     setResponses({ ...responses, [step]: newResponses });
   };
 
-  const goToNextStep = () => {
+  const goToNextStep = async () => {
     if (step === "intro") {
       setStep("see");
+      setSessionStartTime(new Date());
     } else if (step === "complete") {
       // Save and reset
-      console.log("Saving grounding session:", { responses, moodAfter });
+      setIsSaving(true);
+      try {
+        const durationSeconds = sessionStartTime
+          ? Math.round((new Date().getTime() - sessionStartTime.getTime()) / 1000)
+          : 120; // fallback estimate
+
+        await createExerciseSession({
+          exercise_type: "grounding-54321",
+          duration_seconds: durationSeconds,
+          mood_after: moodAfter,
+          notes: observeMentally ? "Observed mentally" : "Typed responses",
+          metadata: { responses, observeMentally },
+        });
+
+        await logActivity("emotional-regulation", "grounding-54321");
+      } catch (error) {
+        console.error("Failed to save grounding session:", error);
+      } finally {
+        setIsSaving(false);
+      }
+
       setStep("intro");
       setResponses({
         intro: [],
@@ -63,6 +87,7 @@ export default function Grounding54321Page() {
         complete: [],
       });
       setMoodAfter(5);
+      setSessionStartTime(null);
     } else {
       const nextIndex = currentStepIndex + 1;
       if (nextIndex >= STEPS.length) {
@@ -253,8 +278,12 @@ export default function Grounding54321Page() {
                     </div>
                   </div>
 
-                  <Button onClick={goToNextStep} className="w-full bg-emerald-600 hover:bg-emerald-700 text-white">
-                    Save & Close
+                  <Button 
+                    onClick={goToNextStep} 
+                    className="w-full bg-emerald-600 hover:bg-emerald-700 text-white"
+                    disabled={isSaving}
+                  >
+                    {isSaving ? "Saving..." : "Save & Close"}
                   </Button>
                 </CardContent>
               </Card>

@@ -1,7 +1,7 @@
 "use client"
 
-import { useState } from "react"
-import { Plus, Filter } from "lucide-react"
+import { useState, useEffect } from "react"
+import { Plus, Filter, Trash2, Loader2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
@@ -24,6 +24,12 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog"
 import { PageHeader } from "@/components/shared/page-header"
+import { 
+  createSymptomEntry, 
+  getSymptomEntries, 
+  deleteSymptomEntry,
+  logActivity 
+} from "@/hooks/use-entries"
 
 const symptomTypes = [
   "Panic Attack",
@@ -53,51 +59,40 @@ const triggers = [
 ]
 
 interface SymptomEntry {
-  id: number
-  symptom: string
+  id: string
+  symptom_type: string
   severity: number
-  duration: number
-  triggers: string[]
-  context: string
-  date: string
-  time: string
+  duration_minutes: number | null
+  triggers: string[] | null
+  context: string | null
+  recorded_at: string
 }
 
-const mockEntries: SymptomEntry[] = [
-  {
-    id: 1,
-    symptom: "Racing Heart",
-    severity: 7,
-    duration: 15,
-    triggers: ["Work", "Social Situation"],
-    context: "Before an important presentation",
-    date: "Today",
-    time: "10:30 AM",
-  },
-  {
-    id: 2,
-    symptom: "Headache",
-    severity: 5,
-    duration: 60,
-    triggers: ["Unknown"],
-    context: "Started after lunch",
-    date: "Yesterday",
-    time: "2:00 PM",
-  },
-  {
-    id: 3,
-    symptom: "Muscle Tension",
-    severity: 6,
-    duration: 120,
-    triggers: ["Work"],
-    context: "Long hours at computer",
-    date: "2 days ago",
-    time: "6:00 PM",
-  },
-]
+// Helper to format date for display
+function formatDate(dateString: string): { date: string; time: string } {
+  const date = new Date(dateString)
+  const now = new Date()
+  const diffDays = Math.floor((now.getTime() - date.getTime()) / (1000 * 60 * 60 * 24))
+  
+  let dateLabel: string
+  if (diffDays === 0) {
+    dateLabel = "Today"
+  } else if (diffDays === 1) {
+    dateLabel = "Yesterday"
+  } else if (diffDays < 7) {
+    dateLabel = `${diffDays} days ago`
+  } else {
+    dateLabel = date.toLocaleDateString()
+  }
+  
+  const time = date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+  return { date: dateLabel, time }
+}
 
 export default function SymptomDiaryPage() {
-  const [entries, setEntries] = useState<SymptomEntry[]>(mockEntries)
+  const [entries, setEntries] = useState<SymptomEntry[]>([])
+  const [isLoading, setIsLoading] = useState(true)
+  const [isSaving, setIsSaving] = useState(false)
   const [showForm, setShowForm] = useState(false)
   const [filterSymptom, setFilterSymptom] = useState("all")
   const [formData, setFormData] = useState({
@@ -107,6 +102,21 @@ export default function SymptomDiaryPage() {
     triggers: [] as string[],
     context: "",
   })
+
+  // Fetch entries on mount
+  useEffect(() => {
+    async function fetchEntries() {
+      try {
+        const data = await getSymptomEntries(30)
+        setEntries(data as SymptomEntry[])
+      } catch (error) {
+        console.error("Failed to fetch symptom entries:", error)
+      } finally {
+        setIsLoading(false)
+      }
+    }
+    fetchEntries()
+  }, [])
 
   const getSeverityColor = (severity: number) => {
     if (severity <= 3) return "bg-green-500"
@@ -123,18 +133,27 @@ export default function SymptomDiaryPage() {
     }))
   }
 
-  const handleSave = () => {
-    const newEntry: SymptomEntry = {
-      id: Date.now(),
-      symptom: formData.symptom,
+  const handleSave = async () => {
+    if (!formData.symptom) return
+    
+    setIsSaving(true)
+    
+    // Create optimistic entry
+    const optimisticEntry: SymptomEntry = {
+      id: `temp-${Date.now()}`,
+      symptom_type: formData.symptom,
       severity: formData.severity[0],
-      duration: parseInt(formData.duration) || 0,
-      triggers: formData.triggers,
-      context: formData.context,
-      date: "Just now",
-      time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+      duration_minutes: parseInt(formData.duration) || null,
+      triggers: formData.triggers.length > 0 ? formData.triggers : null,
+      context: formData.context || null,
+      recorded_at: new Date().toISOString(),
     }
-    setEntries([newEntry, ...entries])
+    
+    // Add optimistic entry to UI
+    setEntries(prev => [optimisticEntry, ...prev])
+    setShowForm(false)
+    
+    // Reset form
     setFormData({
       symptom: "",
       severity: [5],
@@ -142,16 +161,59 @@ export default function SymptomDiaryPage() {
       triggers: [],
       context: "",
     })
-    setShowForm(false)
+    
+    try {
+      // Save to database
+      const savedEntry = await createSymptomEntry({
+        symptom_type: optimisticEntry.symptom_type,
+        severity: optimisticEntry.severity,
+        duration_minutes: optimisticEntry.duration_minutes ?? undefined,
+        triggers: optimisticEntry.triggers ?? undefined,
+        context: optimisticEntry.context ?? undefined,
+      })
+      
+      // Replace optimistic entry with real entry
+      setEntries(prev => 
+        prev.map(e => e.id === optimisticEntry.id ? savedEntry as SymptomEntry : e)
+      )
+      
+      // Log activity for streak tracking
+      await logActivity("awareness", "symptom-diary")
+    } catch (error) {
+      console.error("Failed to save symptom entry:", error)
+      // Remove optimistic entry on error
+      setEntries(prev => prev.filter(e => e.id !== optimisticEntry.id))
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
+  const handleDelete = async (id: string) => {
+    // Don't delete optimistic entries
+    if (id.startsWith("temp-")) return
+    
+    // Optimistic delete
+    const entryToDelete = entries.find(e => e.id === id)
+    setEntries(prev => prev.filter(e => e.id !== id))
+    
+    try {
+      await deleteSymptomEntry(id)
+    } catch (error) {
+      console.error("Failed to delete symptom entry:", error)
+      // Restore entry on error
+      if (entryToDelete) {
+        setEntries(prev => [entryToDelete, ...prev])
+      }
+    }
   }
 
   const filteredEntries = filterSymptom === "all"
     ? entries
-    : entries.filter((e) => e.symptom === filterSymptom)
+    : entries.filter((e) => e.symptom_type === filterSymptom)
 
   // Analytics
   const mostCommon = entries.reduce((acc, e) => {
-    acc[e.symptom] = (acc[e.symptom] || 0) + 1
+    acc[e.symptom_type] = (acc[e.symptom_type] || 0) + 1
     return acc
   }, {} as Record<string, number>)
 
@@ -161,11 +223,19 @@ export default function SymptomDiaryPage() {
     : 0
 
   const commonTriggers = entries.reduce((acc, e) => {
-    e.triggers.forEach((t) => {
+    (e.triggers || []).forEach((t) => {
       acc[t] = (acc[t] || 0) + 1
     })
     return acc
   }, {} as Record<string, number>)
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center min-h-[400px]">
+        <Loader2 className="w-8 h-8 animate-spin text-emerald-600" />
+      </div>
+    )
+  }
 
   return (
     <div className="space-y-6">
@@ -326,41 +396,54 @@ export default function SymptomDiaryPage() {
         </div>
       ) : (
         <div className="space-y-4">
-          {filteredEntries.map((entry) => (
-            <div
-              key={entry.id}
-              className="bg-white rounded-xl border border-gray-200 p-4"
-            >
-              <div className="flex items-start justify-between mb-3">
-                <div className="flex items-center gap-3">
-                  <div
-                    className={`w-10 h-10 rounded-lg flex items-center justify-center text-white font-bold ${getSeverityColor(entry.severity)}`}
-                  >
-                    {entry.severity}
+          {filteredEntries.map((entry) => {
+            const { date, time } = formatDate(entry.recorded_at)
+            return (
+              <div
+                key={entry.id}
+                className="bg-white rounded-xl border border-gray-200 p-4"
+              >
+                <div className="flex items-start justify-between mb-3">
+                  <div className="flex items-center gap-3">
+                    <div
+                      className={`w-10 h-10 rounded-lg flex items-center justify-center text-white font-bold ${getSeverityColor(entry.severity)}`}
+                    >
+                      {entry.severity}
+                    </div>
+                    <div>
+                      <h3 className="font-medium text-gray-900">{entry.symptom_type}</h3>
+                      <p className="text-sm text-gray-500">
+                        {entry.duration_minutes && entry.duration_minutes > 0 && `${entry.duration_minutes} min • `}
+                        {date}, {time}
+                      </p>
+                    </div>
                   </div>
-                  <div>
-                    <h3 className="font-medium text-gray-900">{entry.symptom}</h3>
-                    <p className="text-sm text-gray-500">
-                      {entry.duration > 0 && `${entry.duration} min • `}
-                      {entry.date}, {entry.time}
-                    </p>
-                  </div>
+                  {!entry.id.startsWith("temp-") && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => handleDelete(entry.id)}
+                      className="text-gray-400 hover:text-red-500"
+                    >
+                      <Trash2 size={16} />
+                    </Button>
+                  )}
                 </div>
+                {entry.triggers && entry.triggers.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 mb-2">
+                    {entry.triggers.map((trigger) => (
+                      <Badge key={trigger} variant="secondary" className="text-xs">
+                        {trigger}
+                      </Badge>
+                    ))}
+                  </div>
+                )}
+                {entry.context && (
+                  <p className="text-sm text-gray-600">{entry.context}</p>
+                )}
               </div>
-              {entry.triggers.length > 0 && (
-                <div className="flex flex-wrap gap-1.5 mb-2">
-                  {entry.triggers.map((trigger) => (
-                    <Badge key={trigger} variant="secondary" className="text-xs">
-                      {trigger}
-                    </Badge>
-                  ))}
-                </div>
-              )}
-              {entry.context && (
-                <p className="text-sm text-gray-600">{entry.context}</p>
-              )}
-            </div>
-          ))}
+            )
+          })}
         </div>
       )}
     </div>

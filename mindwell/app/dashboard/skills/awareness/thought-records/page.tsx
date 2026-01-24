@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import { ChevronLeft, ChevronRight, Trash2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
@@ -15,6 +15,8 @@ import {
 } from "@/components/ui/select"
 import { Badge } from "@/components/ui/badge"
 import { PageHeader } from "@/components/shared/page-header"
+import { createThoughtRecord, getThoughtRecords, deleteThoughtRecord, logActivity } from "@/hooks/use-entries"
+import type { Database } from "@/lib/supabase/types"
 
 const emotions = [
   "Anxious",
@@ -38,42 +40,24 @@ const steps = [
   { title: "Outcome", field: "outcome" },
 ]
 
-interface ThoughtRecord {
-  id: number
-  triggeringEvent: string
-  automaticThought: string
-  emotion: string
-  emotionIntensity: number
-  behavior: string
-  alternativeThought: string
-  outcome: string
-  date: string
+function formatEntryDate(dateString: string | null) {
+  if (!dateString) return ''
+  
+  const date = new Date(dateString)
+  const now = new Date()
+  const diffMs = now.getTime() - date.getTime()
+  const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24))
+  
+  if (diffDays === 0) {
+    return 'Today'
+  } else if (diffDays === 1) {
+    return 'Yesterday'
+  } else if (diffDays < 7) {
+    return `${diffDays} days ago`
+  } else {
+    return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+  }
 }
-
-const mockEntries: ThoughtRecord[] = [
-  {
-    id: 1,
-    triggeringEvent: "Meeting at work where I had to present",
-    automaticThought: "Everyone will think I'm incompetent",
-    emotion: "Anxious",
-    emotionIntensity: 7,
-    behavior: "Spoke quickly, avoided eye contact",
-    alternativeThought: "I've prepared well and know this material",
-    outcome: "Felt better after getting positive feedback",
-    date: "Today",
-  },
-  {
-    id: 2,
-    triggeringEvent: "Friend cancelled plans last minute",
-    automaticThought: "They don't actually want to see me",
-    emotion: "Sad",
-    emotionIntensity: 6,
-    behavior: "Stayed home and watched TV",
-    alternativeThought: "They might have a valid reason",
-    outcome: "They texted explaining they were sick",
-    date: "Yesterday",
-  },
-]
 
 export default function ThoughtRecordsPage() {
   const [currentStep, setCurrentStep] = useState(0)
@@ -86,7 +70,21 @@ export default function ThoughtRecordsPage() {
     alternativeThought: "",
     outcome: "",
   })
-  const [entries, setEntries] = useState<ThoughtRecord[]>(mockEntries)
+  const [entries, setEntries] = useState<Database['public']['Tables']['thought_records']['Row'][]>([])
+  const [loading, setLoading] = useState(false)
+
+  useEffect(() => {
+    fetchEntries()
+  }, [])
+
+  const fetchEntries = async () => {
+    try {
+      const data = await getThoughtRecords()
+      setEntries(data || [])
+    } catch (error) {
+      console.error('Error fetching entries:', error)
+    }
+  }
 
   const handleNext = () => {
     if (currentStep < steps.length - 1) {
@@ -100,14 +98,28 @@ export default function ThoughtRecordsPage() {
     }
   }
 
-  const handleSave = () => {
-    const newEntry: ThoughtRecord = {
-      id: Date.now(),
-      ...formData,
-      emotionIntensity: formData.emotionIntensity[0],
-      date: "Just now",
+  const handleSave = async () => {
+    setLoading(true)
+    
+    // Create optimistic entry for immediate UI feedback
+    const optimisticEntry: Database['public']['Tables']['thought_records']['Row'] = {
+      id: `temp-${Date.now()}`,
+      user_id: '',
+      triggering_event: formData.triggeringEvent,
+      automatic_thought: formData.automaticThought,
+      emotion: formData.emotion,
+      emotion_intensity: formData.emotionIntensity[0],
+      behavior: formData.behavior || null,
+      alternative_thought: formData.alternativeThought || null,
+      outcome: formData.outcome || null,
+      recorded_at: new Date().toISOString(),
+      created_at: new Date().toISOString(),
     }
-    setEntries([newEntry, ...entries])
+    
+    // Optimistically update UI
+    setEntries(prev => [optimisticEntry, ...prev])
+    
+    // Reset form immediately for better UX
     setFormData({
       triggeringEvent: "",
       automaticThought: "",
@@ -118,10 +130,41 @@ export default function ThoughtRecordsPage() {
       outcome: "",
     })
     setCurrentStep(0)
+    
+    try {
+      const savedEntry = await createThoughtRecord({
+        triggering_event: optimisticEntry.triggering_event,
+        automatic_thought: optimisticEntry.automatic_thought,
+        emotion: optimisticEntry.emotion,
+        emotion_intensity: optimisticEntry.emotion_intensity ?? undefined,
+        behavior: optimisticEntry.behavior ?? undefined,
+        alternative_thought: optimisticEntry.alternative_thought ?? undefined,
+        outcome: optimisticEntry.outcome ?? undefined,
+      })
+
+      // Replace optimistic entry with real entry from server
+      setEntries(prev => prev.map(e => 
+        e.id === optimisticEntry.id ? savedEntry : e
+      ))
+
+      // Log activity for streak tracking (don't await, fire and forget)
+      logActivity('awareness', 'thought_records').catch(console.error)
+    } catch (error) {
+      // Remove optimistic entry on error
+      setEntries(prev => prev.filter(e => e.id !== optimisticEntry.id))
+      console.error('Error saving thought record:', error instanceof Error ? error.message : error)
+    } finally {
+      setLoading(false)
+    }
   }
 
-  const handleDelete = (id: number) => {
-    setEntries(entries.filter((e) => e.id !== id))
+  const handleDelete = async (id: string) => {
+    try {
+      await deleteThoughtRecord(id)
+      await fetchEntries()
+    } catch (error) {
+      console.error('Error deleting entry:', error)
+    }
   }
 
   const renderStepContent = () => {
@@ -282,31 +325,32 @@ export default function ThoughtRecordsPage() {
         {renderStepContent()}
 
         <div className="flex justify-between mt-6">
-          <Button
-            variant="outline"
-            onClick={handleBack}
-            disabled={currentStep === 0}
-          >
-            <ChevronLeft size={16} className="mr-1" />
-            Back
-          </Button>
+            <Button
+              variant="outline"
+              onClick={handleBack}
+              disabled={currentStep === 0}
+            >
+              <ChevronLeft size={16} className="mr-1" />
+              Back
+            </Button>
 
-          {currentStep === steps.length - 1 ? (
-            <Button
-              onClick={handleSave}
-              className="bg-emerald-600 hover:bg-emerald-700"
-            >
-              Save Entry
-            </Button>
-          ) : (
-            <Button
-              onClick={handleNext}
-              className="bg-emerald-600 hover:bg-emerald-700"
-            >
-              Next
-              <ChevronRight size={16} className="ml-1" />
-            </Button>
-          )}
+            {currentStep === steps.length - 1 ? (
+              <Button
+                onClick={handleSave}
+                disabled={loading}
+                className="bg-emerald-600 hover:bg-emerald-700"
+              >
+                {loading ? 'Saving...' : 'Save Entry'}
+              </Button>
+            ) : (
+              <Button
+                onClick={handleNext}
+                className="bg-emerald-600 hover:bg-emerald-700"
+              >
+                Next
+                <ChevronRight size={16} className="ml-1" />
+              </Button>
+            )}
         </div>
       </div>
 
@@ -328,11 +372,11 @@ export default function ThoughtRecordsPage() {
                   <div className="flex items-center gap-2">
                     <Badge variant="secondary">{entry.emotion}</Badge>
                     <span className="text-sm text-gray-500">
-                      Intensity: {entry.emotionIntensity}/10
+                      Intensity: {entry.emotion_intensity}/10
                     </span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="text-sm text-gray-500">{entry.date}</span>
+                    <span className="text-sm text-gray-500">{formatEntryDate(entry.recorded_at || entry.created_at)}</span>
                     <Button
                       variant="ghost"
                       size="icon"
@@ -344,18 +388,23 @@ export default function ThoughtRecordsPage() {
                   </div>
                 </div>
                 <p className="text-sm text-gray-700 mb-2">
-                  <strong>Situation:</strong> {entry.triggeringEvent}
+                  <strong>Situation:</strong> {entry.triggering_event}
                 </p>
                 <p className="text-sm text-gray-700 mb-2">
-                  <strong>Thought:</strong> {entry.automaticThought}
+                  <strong>Thought:</strong> {entry.automatic_thought}
                 </p>
-                {entry.alternativeThought && (
+                {entry.alternative_thought && (
                   <p className="text-sm text-gray-700">
-                    <strong>Alternative:</strong> {entry.alternativeThought}
+                    <strong>Alternative:</strong> {entry.alternative_thought}
                   </p>
                 )}
               </div>
             ))}
+            {entries.length === 0 && (
+              <div className="bg-white rounded-xl border border-gray-200 p-8 text-center text-gray-500">
+                No thought records yet. Complete your first thought record above.
+              </div>
+            )}
           </div>
         )}
       </section>

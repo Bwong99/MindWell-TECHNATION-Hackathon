@@ -1,31 +1,81 @@
 "use client"
 
 import { useState, useEffect } from "react"
-import { Plus, X, Clock, Check, Play, Pause, RotateCcw } from "lucide-react"
+import { Plus, X, Clock, Check, Play, Pause, RotateCcw, Loader2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Checkbox } from "@/components/ui/checkbox"
 import { PageHeader } from "@/components/shared/page-header"
+import {
+  createWorrySession,
+  getWorrySessions,
+  updateWorrySession,
+  logActivity,
+} from "@/hooks/use-entries"
 
 interface Worry {
-  id: number
+  id: string
   text: string
   addressed: boolean
 }
 
+interface WorrySession {
+  id: string
+  scheduled_time: string
+  duration_minutes: number | null
+  worries_logged: string[] | null
+  resolution_notes: string | null
+  session_date: string
+  completed: boolean | null
+}
+
 export default function WorryTimePage() {
-  const [worryTime, setWorryTime] = useState<string | null>("18:00")
-  const [worries, setWorries] = useState<Worry[]>([
-    { id: 1, text: "Upcoming presentation at work", addressed: false },
-    { id: 2, text: "Need to call the doctor", addressed: false },
-    { id: 3, text: "Bills due this week", addressed: true },
-  ])
+  const [isLoading, setIsLoading] = useState(true)
+  const [worryTime, setWorryTime] = useState<string | null>(null)
+  const [worries, setWorries] = useState<Worry[]>([])
   const [newWorry, setNewWorry] = useState("")
   const [isSessionActive, setIsSessionActive] = useState(false)
+  const [currentSessionId, setCurrentSessionId] = useState<string | null>(null)
   const [timeRemaining, setTimeRemaining] = useState(15 * 60) // 15 minutes in seconds
   const [isPaused, setIsPaused] = useState(false)
   const [tempWorryTime, setTempWorryTime] = useState("18:00")
+  const [pastSessions, setPastSessions] = useState<WorrySession[]>([])
+
+  // Fetch past sessions on mount
+  useEffect(() => {
+    async function fetchSessions() {
+      try {
+        const data = await getWorrySessions(30)
+        setPastSessions(data as WorrySession[])
+        
+        // Restore worry time from most recent session if available
+        if (data.length > 0) {
+          const latestSession = data[0] as WorrySession
+          setWorryTime(latestSession.scheduled_time)
+          setTempWorryTime(latestSession.scheduled_time)
+          
+          // Restore worries from the most recent incomplete session
+          const incompleteSession = data.find((s: WorrySession) => !s.completed)
+          if (incompleteSession && incompleteSession.worries_logged) {
+            setWorries(
+              incompleteSession.worries_logged.map((text: string, idx: number) => ({
+                id: `loaded-${idx}`,
+                text,
+                addressed: false,
+              }))
+            )
+            setCurrentSessionId(incompleteSession.id)
+          }
+        }
+      } catch (error) {
+        console.error("Failed to fetch worry sessions:", error)
+      } finally {
+        setIsLoading(false)
+      }
+    }
+    fetchSessions()
+  }, [])
 
   useEffect(() => {
     let interval: NodeJS.Timeout | null = null
@@ -47,34 +97,119 @@ export default function WorryTimePage() {
     return `${mins.toString().padStart(2, "0")}:${secs.toString().padStart(2, "0")}`
   }
 
-  const addWorry = () => {
+  const addWorry = async () => {
     if (newWorry.trim()) {
-      setWorries([...worries, { id: Date.now(), text: newWorry.trim(), addressed: false }])
+      const newWorryItem: Worry = {
+        id: `worry-${Date.now()}`,
+        text: newWorry.trim(),
+        addressed: false,
+      }
+      setWorries([...worries, newWorryItem])
       setNewWorry("")
+      
+      // Update session in database if we have one
+      if (currentSessionId) {
+        try {
+          await updateWorrySession(currentSessionId, {
+            worries_logged: [...worries.map(w => w.text), newWorryItem.text],
+          })
+        } catch (error) {
+          console.error("Failed to update worry session:", error)
+        }
+      }
     }
   }
 
-  const removeWorry = (id: number) => {
-    setWorries(worries.filter((w) => w.id !== id))
+  const removeWorry = async (id: string) => {
+    const updatedWorries = worries.filter((w) => w.id !== id)
+    setWorries(updatedWorries)
+    
+    // Update session in database if we have one
+    if (currentSessionId) {
+      try {
+        await updateWorrySession(currentSessionId, {
+          worries_logged: updatedWorries.map(w => w.text),
+        })
+      } catch (error) {
+        console.error("Failed to update worry session:", error)
+      }
+    }
   }
 
-  const toggleAddressed = (id: number) => {
+  const toggleAddressed = (id: string) => {
     setWorries(worries.map((w) => (w.id === id ? { ...w, addressed: !w.addressed } : w)))
   }
 
-  const startSession = () => {
+  const startSession = async () => {
     setIsSessionActive(true)
     setTimeRemaining(15 * 60)
     setIsPaused(false)
+    
+    // Create a new session in database
+    try {
+      const today = new Date().toISOString().split("T")[0]
+      const session = await createWorrySession({
+        scheduled_time: worryTime || "18:00",
+        duration_minutes: 15,
+        worries_logged: worries.map(w => w.text),
+        session_date: today,
+        completed: false,
+      })
+      setCurrentSessionId(session.id)
+    } catch (error) {
+      console.error("Failed to create worry session:", error)
+    }
   }
 
-  const endSession = () => {
+  const endSession = async () => {
     setIsSessionActive(false)
     setTimeRemaining(15 * 60)
+    
+    // Mark session as completed
+    if (currentSessionId) {
+      try {
+        await updateWorrySession(currentSessionId, {
+          completed: true,
+          worries_logged: worries.map(w => w.text),
+        })
+        
+        // Log activity for streak tracking
+        await logActivity("awareness", "worry-time")
+        
+        // Clear addressed worries
+        setWorries(worries.filter(w => !w.addressed))
+        setCurrentSessionId(null)
+      } catch (error) {
+        console.error("Failed to complete worry session:", error)
+      }
+    }
   }
 
-  const saveWorryTime = () => {
+  const saveWorryTime = async () => {
     setWorryTime(tempWorryTime)
+    
+    // Create initial session record
+    try {
+      const today = new Date().toISOString().split("T")[0]
+      const session = await createWorrySession({
+        scheduled_time: tempWorryTime,
+        duration_minutes: 15,
+        worries_logged: [],
+        session_date: today,
+        completed: false,
+      })
+      setCurrentSessionId(session.id)
+    } catch (error) {
+      console.error("Failed to create initial session:", error)
+    }
+  }
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center min-h-[400px]">
+        <Loader2 className="w-8 h-8 animate-spin text-emerald-600" />
+      </div>
+    )
   }
 
   // Setup mode (no worry time set)

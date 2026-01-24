@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { buildContextualPrompt } from '@/lib/ai/therapist-prompt';
+import { createClient } from '@/lib/supabase/server';
 
 const GEMMA_API_URL = process.env.GEMMA_API_URL || 'https://gemma-3-27b-3ca9s.paas.ai.telus.com/v1/chat/completions';
 const GEMMA_API_KEY = process.env.GEMMA_API_KEY;
@@ -15,10 +16,80 @@ interface ChatRequest {
   userDataContext?: string;
 }
 
+async function fetchUserDataContext() {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  
+  if (!user) return null;
+
+  const sevenDaysAgo = new Date();
+  sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
+  const cutoffString = sevenDaysAgo.toISOString();
+
+  try {
+    const [moodEntries, thoughtRecords, exerciseSessions, userStreaks] = await Promise.all([
+      supabase
+        .from('mood_entries')
+        .select('mood_score, recorded_at')
+        .eq('user_id', user.id)
+        .gte('created_at', cutoffString)
+        .order('recorded_at', { ascending: false })
+        .limit(7),
+      supabase
+        .from('thought_records')
+        .select('triggering_event, automatic_thought, emotion')
+        .eq('user_id', user.id)
+        .gte('created_at', cutoffString)
+        .order('recorded_at', { ascending: false })
+        .limit(5),
+      supabase
+        .from('exercise_sessions')
+        .select('exercise_type, completed_at')
+        .eq('user_id', user.id)
+        .gte('created_at', cutoffString)
+        .order('completed_at', { ascending: false })
+        .limit(5),
+      supabase
+        .from('user_streaks')
+        .select('current_streak, longest_streak')
+        .eq('user_id', user.id)
+        .single(),
+    ]);
+
+    const avgMood = moodEntries.data?.length 
+      ? Math.round(moodEntries.data.reduce((sum, entry) => sum + entry.mood_score, 0) / moodEntries.data.length)
+      : null;
+
+    const recentThoughts = thoughtRecords.data?.map(record => 
+      `${record.emotion}: ${record.automatic_thought}`
+    ).join('; ') || null;
+
+    const recentExercises = exerciseSessions.data?.map(session => 
+      session.exercise_type.replace(/_/g, ' ')
+    ).join(', ') || null;
+
+    const streakInfo = userStreaks.data 
+      ? `Current streak: ${userStreaks.data.current_streak} days (longest: ${userStreaks.data.longest_streak} days)`
+      : null;
+
+    const contextParts = [
+      avgMood ? `Average mood (last 7 days): ${avgMood}/10` : null,
+      streakInfo,
+      recentThoughts ? `Recent thought patterns: ${recentThoughts}` : null,
+      recentExercises ? `Recent exercises completed: ${recentExercises}` : null,
+    ].filter(Boolean);
+
+    return contextParts.length > 0 ? contextParts.join('\n') : null;
+  } catch (error) {
+    console.error('Error fetching user data context:', error);
+    return null;
+  }
+}
+
 export async function POST(request: NextRequest) {
   try {
     const body: ChatRequest = await request.json();
-    const { messages, includeUserData, userDataContext } = body;
+    const { messages, includeUserData } = body;
 
     if (!messages || messages.length === 0) {
       return NextResponse.json(
@@ -27,9 +98,15 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Build the system prompt with optional user data context
+    // Fetch user data context if requested
+    let userDataContext = null;
+    if (includeUserData) {
+      userDataContext = await fetchUserDataContext();
+    }
+
+    // Build system prompt with optional user data context
     const systemPrompt = buildContextualPrompt(
-      includeUserData ? userDataContext : undefined
+      includeUserData ? userDataContext || undefined : undefined
     );
 
     // Construct messages array for the API
@@ -51,9 +128,9 @@ export async function POST(request: NextRequest) {
       
       // Return a helpful message when no API key is configured
       const fallbackResponses = [
-        "I understand you're reaching out. To provide you with real AI responses, please configure the GEMMA_API_KEY environment variable. In development, this typically means adding it to your .env.local file.",
-        "I'd love to help you properly! It looks like the AI service isn't fully configured yet. Please check with your development team about setting up the Gemma API key.",
-        "Thank you for your message. I'm currently running in development mode without an API key. To enable full AI functionality, configure the GEMMA_API_KEY environment variable."
+        "I understand you're reaching out. To provide you with real AI responses, please configure GEMMA_API_KEY environment variable. In development, this typically means adding it to your .env.local file.",
+        "I'd love to help you properly! It looks like AI service isn't fully configured yet. Please check with your development team about setting up Gemma API key.",
+        "Thank you for your message. I'm currently running in development mode without an API key. To enable full AI functionality, configure GEMMA_API_KEY environment variable."
       ];
       
       const fallbackMessage = fallbackResponses[Math.floor(Math.random() * fallbackResponses.length)];
@@ -101,7 +178,7 @@ export async function POST(request: NextRequest) {
       );
     }
     
-    // Extract the assistant's response
+    // Extract assistant's response
     const assistantMessage = data.choices?.[0]?.message?.content;
 
     if (!assistantMessage) {

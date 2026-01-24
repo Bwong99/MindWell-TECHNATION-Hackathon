@@ -9,6 +9,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Slider } from "@/components/ui/slider";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { motion, AnimatePresence } from "framer-motion";
+import { createExerciseSession, logActivity } from "@/hooks/use-entries";
 
 type Screen = "intro" | "active" | "complete";
 
@@ -28,6 +29,7 @@ export default function UrgeSurfingPage() {
   const [guidanceIndex, setGuidanceIndex] = useState(0);
   const [reflection, setReflection] = useState("");
   const [moodAfter, setMoodAfter] = useState(5);
+  const [isSaving, setIsSaving] = useState(false);
   const intervalRef = useRef<NodeJS.Timeout | null>(null);
   const guidanceRef = useRef<NodeJS.Timeout | null>(null);
 
@@ -59,11 +61,27 @@ export default function UrgeSurfingPage() {
 
   const endSession = () => setScreen("complete");
 
-  const saveSession = () => {
-    console.log("Saving urge surfing session:", { timeElapsed, reflection, moodAfter });
-    setScreen("intro");
-    setReflection("");
-    setMoodAfter(5);
+  const saveSession = async () => {
+    setIsSaving(true);
+    try {
+      await createExerciseSession({
+        exercise_type: "urge-surfing",
+        duration_seconds: timeElapsed,
+        mood_after: moodAfter,
+        notes: reflection || undefined,
+        metadata: { reflection },
+      });
+
+      await logActivity("emotional-regulation", "urge-surfing");
+
+      setScreen("intro");
+      setReflection("");
+      setMoodAfter(5);
+    } catch (error) {
+      console.error("Failed to save urge surfing session:", error);
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const formatTime = (seconds: number) => {
@@ -274,8 +292,12 @@ export default function UrgeSurfingPage() {
                     </div>
                   </div>
 
-                  <Button onClick={saveSession} className="w-full bg-emerald-600 hover:bg-emerald-700 text-white">
-                    Save Session
+                  <Button 
+                    onClick={saveSession} 
+                    className="w-full bg-emerald-600 hover:bg-emerald-700 text-white"
+                    disabled={isSaving}
+                  >
+                    {isSaving ? "Saving..." : "Save Session"}
                   </Button>
                 </CardContent>
               </Card>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
 import { ArrowLeft, Info, Flame, Calendar, ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -9,54 +9,47 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { createGratitudeEntry, getGratitudeEntries, logActivity } from "@/hooks/use-entries";
+import type { Database } from "@/lib/supabase/types";
 
-interface GratitudeEntry {
-  id: number;
-  date: string;
-  item1: string;
-  item2: string;
-  item3: string;
-  notes: string;
-}
-
-const mockEntries: GratitudeEntry[] = [
-  {
-    id: 1,
-    date: "2024-01-23",
-    item1: "Morning coffee with my partner",
-    item2: "A productive work meeting",
-    item3: "The sunset on my evening walk",
-    notes: "Today felt calmer than usual.",
-  },
-  {
-    id: 2,
-    date: "2024-01-22",
-    item1: "Good night's sleep",
-    item2: "Help from a colleague",
-    item3: "A delicious homemade dinner",
-    notes: "",
-  },
-];
+type GratitudeEntry = Database['public']['Tables']['gratitude_entries']['Row'];
 
 const DAYS_OF_WEEK = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 export default function GratitudeJournalPage() {
   const today = new Date().toISOString().split("T")[0];
-  const [entries, setEntries] = useState<GratitudeEntry[]>(mockEntries);
+  const [entries, setEntries] = useState<GratitudeEntry[]>([]);
   const [selectedDate, setSelectedDate] = useState(today);
   const [item1, setItem1] = useState("");
   const [item2, setItem2] = useState("");
   const [item3, setItem3] = useState("");
   const [notes, setNotes] = useState("");
   const [currentMonth, setCurrentMonth] = useState(new Date());
+  const [loading, setLoading] = useState(false);
+  const [initialLoading, setInitialLoading] = useState(true);
 
-  const todayEntry = entries.find((e) => e.date === today);
-  const selectedEntry = entries.find((e) => e.date === selectedDate);
+  useEffect(() => {
+    fetchEntries();
+  }, []);
+
+  const fetchEntries = async () => {
+    try {
+      const data = await getGratitudeEntries(90);
+      setEntries(data || []);
+    } catch (error) {
+      console.error('Error fetching gratitude entries:', error);
+    } finally {
+      setInitialLoading(false);
+    }
+  };
+
+  const todayEntry = entries.find((e) => e.entry_date === today);
+  const selectedEntry = entries.find((e) => e.entry_date === selectedDate);
   const isEditing = selectedDate === today;
 
   // Calculate streaks
   const sortedDates = entries
-    .map((e) => e.date)
+    .map((e) => e.entry_date)
     .sort()
     .reverse();
 
@@ -75,35 +68,89 @@ export default function GratitudeJournalPage() {
     }
   }
 
-  const longestStreak = Math.max(currentStreak, 7); // Mock longest streak
+  const longestStreak = Math.max(currentStreak, entries.length > 0 ? 
+    calculateLongestStreak(sortedDates) : 0);
 
-  const saveEntry = () => {
+  function calculateLongestStreak(dates: string[]): number {
+    if (dates.length === 0) return 0;
+    
+    let longest = 1;
+    let current = 1;
+    
+    const sortedAsc = [...dates].sort();
+    
+    for (let i = 1; i < sortedAsc.length; i++) {
+      const prevDate = new Date(sortedAsc[i - 1]);
+      const currDate = new Date(sortedAsc[i]);
+      const diffDays = Math.floor((currDate.getTime() - prevDate.getTime()) / (1000 * 60 * 60 * 24));
+      
+      if (diffDays === 1) {
+        current++;
+        longest = Math.max(longest, current);
+      } else {
+        current = 1;
+      }
+    }
+    
+    return longest;
+  }
+
+  const saveEntry = async () => {
     if (!item1.trim()) return;
+    
+    setLoading(true);
 
-    const existingIndex = entries.findIndex((e) => e.date === today);
-    const newEntry: GratitudeEntry = {
-      id: existingIndex >= 0 ? entries[existingIndex].id : Date.now(),
-      date: today,
-      item1,
-      item2,
-      item3,
-      notes,
+    // Create optimistic entry
+    const optimisticEntry: GratitudeEntry = {
+      id: `temp-${Date.now()}`,
+      user_id: '',
+      entry_date: today,
+      item_1: item1,
+      item_2: item2 || null,
+      item_3: item3 || null,
+      additional_notes: notes || null,
+      created_at: new Date().toISOString(),
     };
 
+    // Optimistically update UI - replace existing entry for today or add new
+    const existingIndex = entries.findIndex((e) => e.entry_date === today);
     if (existingIndex >= 0) {
-      const updated = [...entries];
-      updated[existingIndex] = newEntry;
-      setEntries(updated);
+      setEntries(prev => {
+        const updated = [...prev];
+        updated[existingIndex] = optimisticEntry;
+        return updated;
+      });
     } else {
-      setEntries([newEntry, ...entries]);
+      setEntries(prev => [optimisticEntry, ...prev]);
     }
 
-    // Clear form if new entry
-    if (!todayEntry) {
-      setItem1("");
-      setItem2("");
-      setItem3("");
-      setNotes("");
+    try {
+      const savedEntry = await createGratitudeEntry({
+        entry_date: today,
+        item_1: item1,
+        item_2: item2 || undefined,
+        item_3: item3 || undefined,
+        additional_notes: notes || undefined,
+      });
+
+      // Replace optimistic entry with real entry from server
+      setEntries(prev => prev.map(e => 
+        e.id === optimisticEntry.id || e.entry_date === today ? savedEntry : e
+      ));
+
+      // Log activity for streak tracking
+      logActivity('self_compassion', 'gratitude_journal').catch(console.error);
+    } catch (error) {
+      // Revert optimistic update on error
+      if (existingIndex >= 0) {
+        // Restore previous entry
+        await fetchEntries();
+      } else {
+        setEntries(prev => prev.filter(e => e.id !== optimisticEntry.id));
+      }
+      console.error('Error saving gratitude entry:', error instanceof Error ? error.message : error);
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -125,7 +172,7 @@ export default function GratitudeJournalPage() {
     const dateStr = `${currentMonth.getFullYear()}-${String(
       currentMonth.getMonth() + 1
     ).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-    return entries.some((e) => e.date === dateStr);
+    return entries.some((e) => e.entry_date === dateStr);
   };
 
   const selectDay = (day: number) => {
@@ -134,12 +181,12 @@ export default function GratitudeJournalPage() {
     ).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
     setSelectedDate(dateStr);
 
-    const entry = entries.find((e) => e.date === dateStr);
+    const entry = entries.find((e) => e.entry_date === dateStr);
     if (entry) {
-      setItem1(entry.item1);
-      setItem2(entry.item2);
-      setItem3(entry.item3);
-      setNotes(entry.notes);
+      setItem1(entry.item_1);
+      setItem2(entry.item_2 || "");
+      setItem3(entry.item_3 || "");
+      setNotes(entry.additional_notes || "");
     } else {
       setItem1("");
       setItem2("");
@@ -155,6 +202,14 @@ export default function GratitudeJournalPage() {
   const nextMonth = () => {
     setCurrentMonth(new Date(currentMonth.getFullYear(), currentMonth.getMonth() + 1));
   };
+
+  if (initialLoading) {
+    return (
+      <div className="min-h-screen bg-stone-50 flex items-center justify-center">
+        <div className="text-stone-500">Loading...</div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-stone-50">
@@ -360,10 +415,10 @@ export default function GratitudeJournalPage() {
               {isEditing && (
                 <Button
                   onClick={saveEntry}
-                  disabled={!item1.trim()}
+                  disabled={!item1.trim() || loading}
                   className="w-full bg-amber-500 hover:bg-amber-600"
                 >
-                  {todayEntry ? "Update Entry" : "Save Entry"}
+                  {loading ? 'Saving...' : todayEntry ? "Update Entry" : "Save Entry"}
                 </Button>
               )}
 
@@ -384,36 +439,41 @@ export default function GratitudeJournalPage() {
               <Card
                 key={entry.id}
                 className={`border-stone-200 cursor-pointer transition-colors ${
-                  entry.date === selectedDate ? "border-amber-300 bg-amber-50" : ""
+                  entry.entry_date === selectedDate ? "border-amber-300 bg-amber-50" : ""
                 }`}
                 onClick={() => {
-                  setSelectedDate(entry.date);
-                  setItem1(entry.item1);
-                  setItem2(entry.item2);
-                  setItem3(entry.item3);
-                  setNotes(entry.notes);
+                  setSelectedDate(entry.entry_date);
+                  setItem1(entry.item_1);
+                  setItem2(entry.item_2 || "");
+                  setItem3(entry.item_3 || "");
+                  setNotes(entry.additional_notes || "");
                 }}
               >
                 <CardContent className="py-3">
                   <div className="flex items-start justify-between">
                     <div>
                       <p className="text-sm font-medium text-stone-900">
-                        {new Date(entry.date).toLocaleDateString("en-US", {
+                        {new Date(entry.entry_date).toLocaleDateString("en-US", {
                           weekday: "long",
                           month: "short",
                           day: "numeric",
                         })}
                       </p>
                       <ul className="mt-1 text-sm text-stone-600">
-                        <li>• {entry.item1}</li>
-                        {entry.item2 && <li>• {entry.item2}</li>}
-                        {entry.item3 && <li>• {entry.item3}</li>}
+                        <li>• {entry.item_1}</li>
+                        {entry.item_2 && <li>• {entry.item_2}</li>}
+                        {entry.item_3 && <li>• {entry.item_3}</li>}
                       </ul>
                     </div>
                   </div>
                 </CardContent>
               </Card>
             ))}
+            {entries.length === 0 && (
+              <div className="bg-white rounded-xl border border-stone-200 p-8 text-center text-stone-500">
+                No gratitude entries yet. Start by adding your first entry above.
+              </div>
+            )}
           </div>
         </section>
       </div>

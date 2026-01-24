@@ -9,6 +9,7 @@ import { Slider } from "@/components/ui/slider";
 import { Textarea } from "@/components/ui/textarea";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { motion, AnimatePresence } from "framer-motion";
+import { createExerciseSession, logActivity } from "@/hooks/use-entries";
 
 type Screen = "instructions" | "active" | "complete";
 
@@ -21,6 +22,8 @@ export default function ButterflyHugPage() {
   const [activeHand, setActiveHand] = useState<"left" | "right">("left");
   const [moodAfter, setMoodAfter] = useState(5);
   const [notes, setNotes] = useState("");
+  const [isSaving, setIsSaving] = useState(false);
+  const [sessionStartTime, setSessionStartTime] = useState<Date | null>(null);
   const intervalRef = useRef<NodeJS.Timeout | null>(null);
   const tapIntervalRef = useRef<NodeJS.Timeout | null>(null);
 
@@ -51,17 +54,39 @@ export default function ButterflyHugPage() {
     setTimeLeft(duration * 60);
     setScreen("active");
     setIsPaused(false);
+    setSessionStartTime(new Date());
   };
 
   const togglePause = () => setIsPaused(!isPaused);
 
   const endSession = () => setScreen("complete");
 
-  const saveSession = () => {
-    console.log("Saving butterfly hug session:", { duration, moodAfter, notes });
-    setScreen("instructions");
-    setMoodAfter(5);
-    setNotes("");
+  const saveSession = async () => {
+    setIsSaving(true);
+    try {
+      const durationSeconds = sessionStartTime
+        ? Math.round((new Date().getTime() - sessionStartTime.getTime()) / 1000)
+        : duration * 60;
+
+      await createExerciseSession({
+        exercise_type: "butterfly-hug",
+        duration_seconds: durationSeconds,
+        mood_after: moodAfter,
+        notes: notes || undefined,
+        metadata: { planned_duration: duration },
+      });
+
+      await logActivity("emotional-regulation", "butterfly-hug");
+
+      setScreen("instructions");
+      setMoodAfter(5);
+      setNotes("");
+      setSessionStartTime(null);
+    } catch (error) {
+      console.error("Failed to save butterfly hug session:", error);
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const formatTime = (seconds: number) => {
@@ -271,8 +296,12 @@ export default function ButterflyHugPage() {
                     />
                   </div>
 
-                  <Button onClick={saveSession} className="w-full bg-emerald-600 hover:bg-emerald-700 text-white">
-                    Save Session
+                  <Button 
+                    onClick={saveSession} 
+                    className="w-full bg-emerald-600 hover:bg-emerald-700 text-white"
+                    disabled={isSaving}
+                  >
+                    {isSaving ? "Saving..." : "Save Session"}
                   </Button>
                 </CardContent>
               </Card>

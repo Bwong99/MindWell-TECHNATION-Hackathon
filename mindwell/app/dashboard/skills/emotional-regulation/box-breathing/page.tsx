@@ -9,6 +9,7 @@ import { Slider } from "@/components/ui/slider";
 import { Textarea } from "@/components/ui/textarea";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { motion, AnimatePresence } from "framer-motion";
+import { createExerciseSession, logActivity } from "@/hooks/use-entries";
 
 type Phase = "inhale" | "hold1" | "exhale" | "hold2";
 type Screen = "pre" | "active" | "complete";
@@ -32,6 +33,8 @@ export default function BoxBreathingPage() {
   const [timer, setTimer] = useState(PHASE_DURATION);
   const [isPaused, setIsPaused] = useState(false);
   const [notes, setNotes] = useState("");
+  const [isSaving, setIsSaving] = useState(false);
+  const [sessionStartTime, setSessionStartTime] = useState<Date | null>(null);
   const intervalRef = useRef<NodeJS.Timeout | null>(null);
 
   const phaseOrder: Phase[] = ["inhale", "hold1", "exhale", "hold2"];
@@ -71,18 +74,46 @@ export default function BoxBreathingPage() {
     setPhase("inhale");
     setTimer(PHASE_DURATION);
     setIsPaused(false);
+    setSessionStartTime(new Date());
   };
 
   const togglePause = () => setIsPaused(!isPaused);
 
   const endEarly = () => setScreen("complete");
 
-  const saveSession = () => {
-    console.log("Saving session:", { moodBefore, moodAfter, cycles: cycleCount, notes });
-    setScreen("pre");
-    setMoodBefore(5);
-    setMoodAfter(5);
-    setNotes("");
+  const saveSession = async () => {
+    setIsSaving(true);
+    
+    try {
+      // Calculate duration in seconds
+      const durationSeconds = sessionStartTime 
+        ? Math.round((new Date().getTime() - sessionStartTime.getTime()) / 1000)
+        : cycleCount * 4 * PHASE_DURATION; // fallback estimate
+      
+      // Save exercise session to database
+      await createExerciseSession({
+        exercise_type: "box-breathing",
+        duration_seconds: durationSeconds,
+        mood_before: moodBefore,
+        mood_after: moodAfter,
+        notes: notes || undefined,
+        metadata: { cycles_completed: currentCycle, cycles_planned: cycleCount },
+      });
+      
+      // Log activity for streak tracking
+      await logActivity("emotional-regulation", "box-breathing");
+      
+      // Reset state
+      setScreen("pre");
+      setMoodBefore(5);
+      setMoodAfter(5);
+      setNotes("");
+      setSessionStartTime(null);
+    } catch (error) {
+      console.error("Failed to save session:", error);
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const getBoxScale = () => {
@@ -291,8 +322,12 @@ export default function BoxBreathingPage() {
                     />
                   </div>
 
-                  <Button onClick={saveSession} className="w-full bg-emerald-600 hover:bg-emerald-700 text-white">
-                    Save Session
+                  <Button 
+                    onClick={saveSession} 
+                    className="w-full bg-emerald-600 hover:bg-emerald-700 text-white"
+                    disabled={isSaving}
+                  >
+                    {isSaving ? "Saving..." : "Save Session"}
                   </Button>
                 </CardContent>
               </Card>

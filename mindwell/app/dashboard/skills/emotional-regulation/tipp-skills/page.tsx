@@ -21,6 +21,7 @@ import {
   Info,
   CheckCircle2,
 } from "lucide-react";
+import { createExerciseSession, logActivity } from "@/hooks/use-entries";
 
 const tippSkills = [
   {
@@ -102,6 +103,7 @@ const tippSkills = [
 export default function TIPPSkillsPage() {
   const [selectedSkill, setSelectedSkill] = useState(tippSkills[0]);
   const [completedSkills, setCompletedSkills] = useState<string[]>([]);
+  const [isSaving, setIsSaving] = useState(false);
 
   const handleSkillSelect = (skillId: string) => {
     const skill = tippSkills.find((s) => s.id === skillId);
@@ -110,9 +112,27 @@ export default function TIPPSkillsPage() {
     }
   };
 
-  const handleMarkComplete = () => {
-    if (!completedSkills.includes(selectedSkill.id)) {
+  const handleMarkComplete = async () => {
+    if (completedSkills.includes(selectedSkill.id)) return;
+    
+    setIsSaving(true);
+    try {
+      await createExerciseSession({
+        exercise_type: `tipp-${selectedSkill.id}`,
+        notes: `Practiced TIPP skill: ${selectedSkill.name}`,
+        metadata: { skill: selectedSkill.id, skillName: selectedSkill.name },
+      });
+
+      // Only log activity once per session (when all skills completed or first skill)
+      if (completedSkills.length === 0) {
+        await logActivity("emotional-regulation", "tipp-skills");
+      }
+
       setCompletedSkills((prev) => [...prev, selectedSkill.id]);
+    } catch (error) {
+      console.error("Failed to save TIPP skill practice:", error);
+    } finally {
+      setIsSaving(false);
     }
   };
 
@@ -271,7 +291,7 @@ export default function TIPPSkillsPage() {
                 <div className="flex justify-center">
                   <Button
                     onClick={handleMarkComplete}
-                    disabled={completedSkills.includes(selectedSkill.id)}
+                    disabled={completedSkills.includes(selectedSkill.id) || isSaving}
                     className={`gap-2 ${colorClasses.bg} hover:opacity-90 text-white`}
                   >
                     {completedSkills.includes(selectedSkill.id) ? (
@@ -279,6 +299,8 @@ export default function TIPPSkillsPage() {
                         <CheckCircle2 className="h-5 w-5" />
                         Completed
                       </>
+                    ) : isSaving ? (
+                      "Saving..."
                     ) : (
                       "Mark as Practiced"
                     )}

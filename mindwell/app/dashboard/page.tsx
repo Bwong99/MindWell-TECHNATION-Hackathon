@@ -22,15 +22,25 @@ import {
   ResponsiveContainer,
 } from "recharts"
 import { Button } from "@/components/ui/button"
+import { useAuth } from "@/hooks/use-auth"
+import { useStreak } from "@/hooks/use-streak"
+import { useSkillScores } from "@/hooks/use-skill-scores"
 
-const skillData = [
-  { skill: "Awareness", value: 75, fullMark: 100 },
-  { skill: "Emotional", value: 60, fullMark: 100 },
-  { skill: "Cognitive", value: 45, fullMark: 100 },
-  { skill: "Exposure", value: 30, fullMark: 100 },
-  { skill: "Interpersonal", value: 55, fullMark: 100 },
-  { skill: "Self-Compassion", value: 80, fullMark: 100 },
-]
+function getGreeting() {
+  const hour = new Date().getHours()
+  if (hour < 12) return "Good morning"
+  if (hour < 18) return "Good afternoon"
+  return "Good evening"
+}
+
+function formatDate() {
+  return new Date().toLocaleDateString("en-US", {
+    weekday: "long",
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+  })
+}
 
 const quickActions = [
   {
@@ -59,14 +69,6 @@ const quickActions = [
   },
 ]
 
-const recentActivity = [
-  { name: "Mood Tracking", time: "2 hours ago", icon: Smile },
-  { name: "Box Breathing", time: "5 hours ago", icon: Wind },
-  { name: "Gratitude Journal", time: "Yesterday", icon: Heart },
-  { name: "Thought Record", time: "Yesterday", icon: FileText },
-  { name: "5-4-3-2-1 Grounding", time: "2 days ago", icon: Brain },
-]
-
 const skillCategories = [
   { name: "Awareness", href: "/dashboard/skills/awareness", icon: Brain },
   { name: "Emotional Regulation", href: "/dashboard/skills/emotional-regulation", icon: Heart },
@@ -76,84 +78,112 @@ const skillCategories = [
   { name: "Self-Compassion", href: "/dashboard/skills/self-compassion", icon: Sparkles },
 ]
 
-function getGreeting() {
-  const hour = new Date().getHours()
-  if (hour < 12) return "Good morning"
-  if (hour < 18) return "Good afternoon"
-  return "Good evening"
-}
-
-function formatDate() {
-  return new Date().toLocaleDateString("en-US", {
-    weekday: "long",
-    year: "numeric",
-    month: "long",
-    day: "numeric",
-  })
-}
+const recentActivity = [
+  { name: "Mood Tracking", time: "2 hours ago", icon: Smile },
+  { name: "Box Breathing", time: "5 hours ago", icon: Wind },
+  { name: "Gratitude Journal", time: "Yesterday", icon: Heart },
+  { name: "Thought Record", time: "Yesterday", icon: FileText },
+  { name: "5-4-3-2-1 Grounding", time: "2 days ago", icon: Brain },
+]
 
 export default function DashboardPage() {
+  const { user } = useAuth()
+  const { streak, loading: streakLoading } = useStreak()
+  const { scores, loading: scoresLoading } = useSkillScores()
+
+  const skillData = [
+    { skill: "Awareness", value: scores.awareness, fullMark: 100 },
+    { skill: "Emotional", value: scores.emotionalRegulation, fullMark: 100 },
+    { skill: "Cognitive", value: scores.cognitiveRestructuring, fullMark: 100 },
+    { skill: "Exposure", value: scores.exposure, fullMark: 100 },
+    { skill: "Interpersonal", value: scores.interpersonal, fullMark: 100 },
+    { skill: "Self-Compassion", value: scores.selfCompassion, fullMark: 100 },
+  ]
+
   return (
     <div className="space-y-8">
       {/* Greeting */}
       <section>
         <h1 className="text-2xl font-bold text-gray-900">
-          {getGreeting()}, User
+          {getGreeting()}, {user?.user_metadata?.display_name || user?.email?.split('@')[0] || 'User'}
         </h1>
         <p className="text-gray-600">{formatDate()}</p>
       </section>
 
       {/* Streak Display */}
       <section className="bg-white rounded-xl border border-gray-200 p-6">
-        <div className="flex items-center gap-4">
-          <div className="w-16 h-16 bg-orange-100 rounded-full flex items-center justify-center text-orange-500">
-            <Flame size={32} />
+        {streakLoading ? (
+          <div className="flex items-center gap-4">
+            <div className="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center">
+              <Flame size={32} className="text-gray-400" />
+            </div>
+            <div>
+              <div className="text-4xl font-bold text-gray-900">--</div>
+              <div className="text-gray-600">day streak</div>
+              <div className="text-sm text-gray-500">Loading...</div>
+            </div>
           </div>
-          <div>
-            <div className="text-4xl font-bold text-gray-900">7</div>
-            <div className="text-gray-600">day streak</div>
-            <div className="text-sm text-gray-500">Longest: 14 days</div>
+        ) : (
+          <div className="flex items-center gap-4">
+            <div className="w-16 h-16 bg-orange-100 rounded-full flex items-center justify-center text-orange-500">
+              <Flame size={32} />
+            </div>
+            <div>
+              <div className="text-4xl font-bold text-gray-900">{streak?.current_streak || 0}</div>
+              <div className="text-gray-600">day streak</div>
+              {streak?.longest_streak && (
+                <div className="text-sm text-gray-500">Longest: {streak.longest_streak} days</div>
+              )}
+            </div>
           </div>
-        </div>
+        )}
       </section>
 
       {/* Skills Radar Chart */}
       <section className="bg-white rounded-xl border border-gray-200 p-6">
-        <h2 className="font-semibold text-gray-900 mb-4">Skills Progress</h2>
-        <div className="h-72">
-          <ResponsiveContainer width="100%" height="100%">
-            <RadarChart cx="50%" cy="50%" outerRadius="80%" data={skillData}>
-              <PolarGrid stroke="#e5e7eb" />
-              <PolarAngleAxis
-                dataKey="skill"
-                tick={{ fill: "#6b7280", fontSize: 12 }}
-              />
-              <PolarRadiusAxis
-                angle={30}
-                domain={[0, 100]}
-                tick={{ fill: "#9ca3af", fontSize: 10 }}
-              />
-              <Radar
-                name="Skills"
-                dataKey="value"
-                stroke="#10b981"
-                fill="#10b981"
-                fillOpacity={0.3}
-              />
-            </RadarChart>
-          </ResponsiveContainer>
-        </div>
-        <div className="mt-4 flex flex-wrap justify-center gap-4">
-          {skillCategories.map((cat) => (
-            <Link
-              key={cat.name}
-              href={cat.href}
-              className="text-xs text-gray-500 hover:text-emerald-600 transition-colors"
-            >
-              {cat.name}
-            </Link>
-          ))}
-        </div>
+        <h2 className="font-semibold text-gray-900 mb-4">Skills Progress (Last 30 Days)</h2>
+        {scoresLoading ? (
+          <div className="h-72 flex items-center justify-center">
+            <div className="text-gray-500">Loading skill data...</div>
+          </div>
+        ) : (
+          <>
+            <div className="h-72">
+              <ResponsiveContainer width="100%" height="100%">
+                <RadarChart cx="50%" cy="50%" outerRadius="80%" data={skillData}>
+                  <PolarGrid stroke="#e5e7eb" />
+                  <PolarAngleAxis
+                    dataKey="skill"
+                    tick={{ fill: "#6b7280", fontSize: 12 }}
+                  />
+                  <PolarRadiusAxis
+                    angle={30}
+                    domain={[0, 100]}
+                    tick={{ fill: "#9ca3af", fontSize: 10 }}
+                  />
+                  <Radar
+                    name="Skills"
+                    dataKey="value"
+                    stroke="#10b981"
+                    fill="#10b981"
+                    fillOpacity={0.3}
+                  />
+                </RadarChart>
+              </ResponsiveContainer>
+            </div>
+            <div className="mt-4 flex flex-wrap justify-center gap-4">
+              {skillCategories.map((cat) => (
+                <Link
+                  key={cat.name}
+                  href={cat.href}
+                  className="text-xs text-gray-500 hover:text-emerald-600 transition-colors"
+                >
+                  {cat.name}
+                </Link>
+              ))}
+            </div>
+          </>
+        )}
       </section>
 
       {/* Quick Actions */}
