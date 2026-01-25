@@ -10,21 +10,9 @@ export const metadata: Metadata = {
   title: 'MindWell',
   description: 'Your Companion for Mental Wellness',
   icons: {
-    icon: [
-      {
-        url: '../components/icons/Logo.svg',
-        media: '(prefers-color-scheme: light)',
-      },
-      {
-        url: '../components/icons/Logo.svg',
-        media: '(prefers-color-scheme: dark)',
-      },
-      {
-        url: '../components/icons/Logo.svg',
-        type: 'image/svg+xml',
-      },
-    ],
-    apple: '/apple-icon.png',
+    icon: '/logo.svg',
+    shortcut: '/logo.svg',
+    apple: '/logo.svg',
   },
 }
 
