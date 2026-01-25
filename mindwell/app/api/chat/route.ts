@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { buildContextualPrompt } from '@/lib/ai/therapist-prompt';
 import { createClient } from '@/lib/supabase/server';
 
-const GEMMA_API_URL = process.env.GEMMA_API_URL || 'https://gemma-3-27b-3ca9s.paas.ai.telus.com/v1/chat/completions';
+const GEMMA_API_URL = process.env.GEMMA_API_URL || 'https://gemma-3-27b-3ca9s.paas.ai.telus.com/v1/completions';
 const GEMMA_API_KEY = process.env.GEMMA_API_KEY;
 
 interface ChatMessage {
@@ -152,7 +152,6 @@ export async function POST(request: NextRequest) {
         messages: apiMessages,
         temperature: 0.7,
         max_tokens: 1024,
-        stream: false,
       }),
     });
 
@@ -178,8 +177,8 @@ export async function POST(request: NextRequest) {
       );
     }
     
-    // Extract assistant's response
-    const assistantMessage = data.choices?.[0]?.message?.content;
+    // Extract assistant's response (handle both formats)
+    const assistantMessage = data.choices?.[0]?.message?.content || data.choices?.[0]?.text || data.text;
 
     if (!assistantMessage) {
       console.error('No response content from Gemma API:', data);
