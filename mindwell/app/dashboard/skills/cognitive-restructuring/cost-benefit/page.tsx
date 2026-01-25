@@ -68,7 +68,7 @@ export default function CostBenefitPage() {
     listSetter: (l: ListItem[]) => void
   ) => {
     if (!value.trim()) return;
-    listSetter([...list, { id: crypto.randomUUID(), text: value, importance: 3 }]);
+    listSetter([...list, { id: crypto.randomUUID(), text: value, importance: 1 }]);
     setter("");
   };
 
