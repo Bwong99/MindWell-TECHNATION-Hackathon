@@ -205,6 +205,7 @@ export default function RelationshipPiePage() {
                       cy="50%"
                       outerRadius={80}
                       label={({ value }) => `${value}%`}
+                      isAnimationActive={false}
                     >
                       {getChartData(currentValues).map((entry, index) => (
                         <Cell key={`cell-${index}`} fill={entry.color} />
@@ -252,6 +253,7 @@ export default function RelationshipPiePage() {
                       cy="50%"
                       outerRadius={80}
                       label={({ value }) => `${value}%`}
+                      isAnimationActive={false}
                     >
                       {getChartData(desiredValues).map((entry, index) => (
                         <Cell key={`cell-${index}`} fill={entry.color} />
