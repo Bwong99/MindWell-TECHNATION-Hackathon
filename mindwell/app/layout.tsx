@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { GeistSans } from 'geist/font/sans'
 
 import { Analytics } from '@vercel/analytics/next'
 import './globals.css'
@@ -34,8 +35,8 @@ export default function RootLayout({
   children: React.ReactNode
 }>) {
   return (
-    <html lang="en">
-      <body className={`font-sans antialiased`}>
+    <html lang="en" className={GeistSans.variable}>
+      <body className={`${GeistSans.className} antialiased`}>
         {children}
         <Analytics />
       </body>

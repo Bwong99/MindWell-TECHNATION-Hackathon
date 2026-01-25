@@ -7,7 +7,6 @@ interface SkillCategoryCardProps {
   href: string
   icon: LucideIcon
   exerciseCount: number
-  progress?: number
 }
 
 export function SkillCategoryCard({
@@ -16,7 +15,6 @@ export function SkillCategoryCard({
   href,
   icon: Icon,
   exerciseCount,
-  progress = 0,
 }: SkillCategoryCardProps) {
   return (
     <Link href={href} className="block group">
@@ -32,16 +30,6 @@ export function SkillCategoryCard({
           <span className="text-xs text-gray-500 bg-gray-100 px-2 py-1 rounded-full">
             {exerciseCount} exercises
           </span>
-
-          <div className="flex items-center gap-2">
-            <div className="w-16 h-1.5 bg-gray-200 rounded-full overflow-hidden">
-              <div
-                className="h-full bg-emerald-500 rounded-full transition-all"
-                style={{ width: `${progress}%` }}
-              />
-            </div>
-            <span className="text-xs text-gray-500">{progress}%</span>
-          </div>
         </div>
       </div>
     </Link>

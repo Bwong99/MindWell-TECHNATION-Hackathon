@@ -16,23 +16,20 @@ const categories = [
     href: "/dashboard/skills/awareness",
     icon: Brain,
     exerciseCount: 5,
-    progress: 60,
   },
   {
     title: "Emotional Regulation",
-    description: "Tools for managing intense emotions",
+    description: "Tools for managing intense emotions\nand finding inner calm",
     href: "/dashboard/skills/emotional-regulation",
     icon: Heart,
     exerciseCount: 6,
-    progress: 45,
   },
   {
     title: "Cognitive Restructuring",
-    description: "Challenge unhelpful thinking patterns",
+    description: "Challenge unhelpful thinking patterns\nand develop balanced perspectives",
     href: "/dashboard/skills/cognitive-restructuring",
     icon: Lightbulb,
     exerciseCount: 5,
-    progress: 30,
   },
   {
     title: "Exposure and Behavioral Change",
@@ -40,7 +37,6 @@ const categories = [
     href: "/dashboard/skills/exposure-behavioral",
     icon: Mountain,
     exerciseCount: 4,
-    progress: 20,
   },
   {
     title: "Interpersonal Skills",
@@ -48,7 +44,6 @@ const categories = [
     href: "/dashboard/skills/interpersonal",
     icon: Users,
     exerciseCount: 3,
-    progress: 40,
   },
   {
     title: "Self-Compassion and Values",
@@ -56,7 +51,6 @@ const categories = [
     href: "/dashboard/skills/self-compassion",
     icon: Sparkles,
     exerciseCount: 4,
-    progress: 55,
   },
 ]
 
@@ -77,7 +71,6 @@ export default function SkillsPage() {
             href={category.href}
             icon={category.icon}
             exerciseCount={category.exerciseCount}
-            progress={category.progress}
           />
         ))}
       </div>
