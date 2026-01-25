@@ -9,12 +9,6 @@ import { ExerciseCard } from "@/components/skills/exercise-card"
 
 const exercises = [
   {
-    title: "Values Sort",
-    description: "Identify your top 5 core values",
-    href: "/dashboard/skills/self-compassion/values-sort",
-    icon: Compass,
-  },
-  {
     title: "Letter to Inner Child",
     description: "Write to your younger self",
     href: "/dashboard/skills/self-compassion/inner-child-letter",
@@ -31,6 +25,13 @@ const exercises = [
     description: "Build a personalized self-care toolkit",
     href: "/dashboard/skills/self-compassion/self-care-menu",
     icon: Coffee,
+  },
+  {
+    title: "Values Sort",
+    description: "Identify your top 5 core values",
+    href: "#",
+    icon: Compass,
+    isComingSoon: true,
   },
 ]
 
@@ -51,6 +52,7 @@ export default function SelfCompassionPage() {
             description={exercise.description}
             href={exercise.href}
             icon={exercise.icon}
+            isComingSoon={exercise.isComingSoon}
           />
         ))}
       </div>
