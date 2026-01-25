@@ -130,11 +130,14 @@ export default function SettingsPage() {
   const handleSignOut = async () => {
     setIsSigningOut(true)
     try {
-      const { error } = await supabase.auth.signOut()
+      const { error } = await supabase.auth.signOut({ scope: 'global' })
       if (error) {
         console.error("Error signing out:", error)
+        setIsSigningOut(false)
+        return
       }
-      router.push("/login")
+      // Use window.location for a full page reload to ensure cookies are cleared
+      window.location.href = "/login"
     } catch (error) {
       console.error("Error signing out:", error)
       setIsSigningOut(false)

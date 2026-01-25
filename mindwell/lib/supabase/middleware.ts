@@ -45,7 +45,8 @@ export async function updateSession(request: NextRequest) {
   }
 
   // Redirect logged-in users away from auth pages
-  if (user && request.nextUrl.pathname.startsWith('/login')) {
+  const authPages = ['/login', '/signup', '/forgot-password']
+  if (user && authPages.some(page => request.nextUrl.pathname.startsWith(page))) {
     const redirectUrl = new URL('/dashboard', request.url)
     return NextResponse.redirect(redirectUrl)
   }

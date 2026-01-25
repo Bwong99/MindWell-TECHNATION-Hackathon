@@ -27,6 +27,8 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
+import { supabase } from "@/lib/supabase/client"
+import { useAuth } from "@/hooks/use-auth"
 
 const navLinks = [
   { href: "/dashboard", label: "Dashboard", icon: Home },
@@ -44,12 +46,26 @@ export default function DashboardLayout({
   const pathname = usePathname()
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+  const { profile } = useAuth()
 
   const isActive = (href: string) => {
     if (href === "/dashboard") {
       return pathname === "/dashboard"
     }
     return pathname.startsWith(href)
+  }
+
+  const handleSignOut = async () => {
+    await supabase.auth.signOut({ scope: 'global' })
+    window.location.href = "/login"
+  }
+
+  // Get initials for avatar
+  const getInitials = () => {
+    if (profile?.display_name) {
+      return profile.display_name.charAt(0).toUpperCase()
+    }
+    return "U"
   }
 
   return (
@@ -88,7 +104,7 @@ export default function DashboardLayout({
               <button className="outline-none">
                 <Avatar className="h-8 w-8 cursor-pointer">
                   <AvatarFallback className="bg-emerald-100 text-emerald-700 text-sm">
-                    U
+                    {getInitials()}
                   </AvatarFallback>
                 </Avatar>
               </button>
@@ -101,11 +117,12 @@ export default function DashboardLayout({
                 </Link>
               </DropdownMenuItem>
               <DropdownMenuSeparator />
-              <DropdownMenuItem asChild>
-                <Link href="/login" className="text-red-600">
-                  <LogOut className="mr-2 h-4 w-4" />
-                  Sign Out
-                </Link>
+              <DropdownMenuItem
+                onClick={handleSignOut}
+                className="text-red-600 cursor-pointer"
+              >
+                <LogOut className="mr-2 h-4 w-4" />
+                Sign Out
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
