@@ -155,7 +155,7 @@ function SavedScriptCard({
                     </span>
                   )}
                   {script.generated_script && (
-                    <span className="ml-2 inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-purple-100 text-purple-800">
+                    <span className="ml-2 inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-emerald-100 text-emerald-800">
                       AI Generated
                     </span>
                   )}
@@ -206,7 +206,7 @@ function SavedScriptCard({
             {script.generated_script && (
               <div className="mb-4">
                 <div className="flex items-center justify-between mb-1">
-                  <h4 className="text-sm font-medium text-purple-700 flex items-center gap-1">
+                  <h4 className="text-sm font-medium text-emerald-700 flex items-center gap-1">
                     <Sparkles className="h-4 w-4" />
                     AI Generated Script
                   </h4>
@@ -217,13 +217,13 @@ function SavedScriptCard({
                       e.stopPropagation();
                       copyGeneratedScript();
                     }}
-                    className="text-purple-600 hover:text-purple-700 hover:bg-purple-50 h-8"
+                    className="text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 h-8"
                   >
                     {copied ? <Check className="h-4 w-4 mr-1" /> : <Copy className="h-4 w-4 mr-1" />}
                     {copied ? "Copied!" : "Copy"}
                   </Button>
                 </div>
-                <div className="text-sm text-stone-700 bg-purple-50 p-4 rounded border border-purple-200 whitespace-pre-wrap font-mono">
+                <div className="text-sm text-stone-700 bg-emerald-50 p-4 rounded border border-emerald-200 whitespace-pre-wrap font-mono">
                   {script.generated_script}
                 </div>
               </div>

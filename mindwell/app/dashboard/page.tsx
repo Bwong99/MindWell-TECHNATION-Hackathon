@@ -32,6 +32,7 @@ import {
   ResponsiveContainer,
 } from "recharts"
 import { Button } from "@/components/ui/button"
+import { SentimentAnalysis } from "@/components/dashboard/sentiment-analysis"
 import { useAuth } from "@/hooks/use-auth"
 import { useStreak } from "@/hooks/use-streak"
 import { useSkillScores } from "@/hooks/use-skill-scores"
@@ -256,6 +257,9 @@ export default function DashboardPage() {
           </>
         )}
       </section>
+
+      {/* Daily Sentiment Analysis (AI) */}
+      <SentimentAnalysis />
 
       {/* Quick Actions */}
       <section>
