@@ -771,9 +771,19 @@ export async function createDearManScript(data: {
   used_at?: string
   outcome_notes?: string
 }) {
+  console.log('createDearManScript called with data:', JSON.stringify(data, null, 2));
+  
   const { data: { user }, error: authError } = await supabase.auth.getUser()
-  if (authError) throw new Error(`Authentication error: ${authError.message}`)
-  if (!user) throw new Error('User not authenticated')
+  if (authError) {
+    console.error('Auth error in createDearManScript:', authError);
+    throw new Error(`Authentication error: ${authError.message}`)
+  }
+  if (!user) {
+    console.error('User not authenticated in createDearManScript');
+    throw new Error('User not authenticated')
+  }
+
+  console.log('User authenticated:', user.id);
 
   const { data: result, error } = await supabase
     .from('dear_man_scripts')
@@ -784,7 +794,14 @@ export async function createDearManScript(data: {
     .select()
     .single()
 
-  if (error) throw new Error(`Failed to create DEAR MAN script: ${error.message}`)
+  console.log('Supabase insert result:', { result, error });
+
+  if (error) {
+    console.error('Supabase error in createDearManScript:', error);
+    throw new Error(`Failed to create DEAR MAN script: ${error.message}`)
+  }
+  
+  console.log('Script created successfully with ID:', result.id);
   return result
 }
 
