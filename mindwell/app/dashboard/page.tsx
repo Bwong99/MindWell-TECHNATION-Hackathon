@@ -1,5 +1,6 @@
 "use client"
 
+import { useEffect, useState } from "react"
 import Link from "next/link"
 import {
   Flame,
@@ -12,6 +13,15 @@ import {
   Mountain,
   Users,
   Sparkles,
+  Activity,
+  AlertCircle,
+  Calendar,
+  MessageSquare,
+  Scale,
+  Shield,
+  Baby,
+  PieChart,
+  type LucideIcon,
 } from "lucide-react"
 import {
   Radar,
@@ -25,6 +35,7 @@ import { Button } from "@/components/ui/button"
 import { useAuth } from "@/hooks/use-auth"
 import { useStreak } from "@/hooks/use-streak"
 import { useSkillScores } from "@/hooks/use-skill-scores"
+import { getRecentActivity, type RecentActivityEntry } from "@/hooks/use-entries"
 
 function getGreeting() {
   const hour = new Date().getHours()
@@ -78,18 +89,77 @@ const skillCategories = [
   { name: "Self-Compassion", href: "/dashboard/skills/self-compassion", icon: Sparkles },
 ]
 
-const recentActivity = [
-  { name: "Mood Tracking", time: "2 hours ago", icon: Smile },
-  { name: "Box Breathing", time: "5 hours ago", icon: Wind },
-  { name: "Gratitude Journal", time: "Yesterday", icon: Heart },
-  { name: "Thought Record", time: "Yesterday", icon: FileText },
-  { name: "5-4-3-2-1 Grounding", time: "2 days ago", icon: Brain },
-]
+// Map activity types to icons
+const activityIconMap: Record<string, LucideIcon> = {
+  'Mood Tracking': Smile,
+  'Thought Record': FileText,
+  'Box Breathing': Wind,
+  '5-4-3-2-1 Grounding': Brain,
+  'TIPP Skills': Activity,
+  'Butterfly Hug': Heart,
+  'Safe Place': Mountain,
+  'Urge Surfing': Wind,
+  'Gratitude Journal': Heart,
+  'Symptom Diary': AlertCircle,
+  'Activity Scheduling': Calendar,
+  'Worry Time': Brain,
+  'Cognitive Distortions': Brain,
+  'Fact Checking': Scale,
+  'Double Standard': MessageSquare,
+  'Cost-Benefit Analysis': Scale,
+  'Comfort Zone Challenge': Mountain,
+  'DEAR MAN Script': MessageSquare,
+  'Relationship Pie': PieChart,
+  'Boundary Audit': Shield,
+  'Inner Child Letter': Baby,
+}
+
+// Format relative time (e.g., "2 hours ago", "Yesterday")
+function formatRelativeTime(date: Date): string {
+  const now = new Date()
+  const diffMs = now.getTime() - date.getTime()
+  const diffSeconds = Math.floor(diffMs / 1000)
+  const diffMinutes = Math.floor(diffSeconds / 60)
+  const diffHours = Math.floor(diffMinutes / 60)
+  const diffDays = Math.floor(diffHours / 24)
+
+  if (diffMinutes < 1) {
+    return 'Just now'
+  } else if (diffMinutes < 60) {
+    return `${diffMinutes} minute${diffMinutes === 1 ? '' : 's'} ago`
+  } else if (diffHours < 24) {
+    return `${diffHours} hour${diffHours === 1 ? '' : 's'} ago`
+  } else if (diffDays === 1) {
+    return 'Yesterday'
+  } else if (diffDays < 7) {
+    return `${diffDays} days ago`
+  } else {
+    return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+  }
+}
 
 export default function DashboardPage() {
   const { user, profile } = useAuth()
   const { streak, loading: streakLoading } = useStreak()
   const { scores, loading: scoresLoading } = useSkillScores()
+  const [recentActivity, setRecentActivity] = useState<RecentActivityEntry[]>([])
+  const [activityLoading, setActivityLoading] = useState(true)
+
+  // Fetch recent activity on mount
+  useEffect(() => {
+    const fetchActivity = async () => {
+      setActivityLoading(true)
+      try {
+        const data = await getRecentActivity(5)
+        setRecentActivity(data)
+      } catch (err) {
+        console.error('Failed to fetch recent activity:', err)
+      } finally {
+        setActivityLoading(false)
+      }
+    }
+    fetchActivity()
+  }, [])
 
   // Get display name: prefer profile.display_name, fallback to user_metadata, then email prefix
   const displayName = profile?.display_name || user?.user_metadata?.display_name || user?.email?.split('@')[0] || 'User'
@@ -219,23 +289,36 @@ export default function DashboardPage() {
           </Button>
         </div>
         <div className="bg-white rounded-xl border border-gray-200 divide-y divide-gray-100">
-          {recentActivity.map((activity, index) => {
-            const Icon = activity.icon
-            return (
-              <div key={index} className="p-4 flex items-center gap-4">
-                <div className="w-10 h-10 bg-gray-50 rounded-lg flex items-center justify-center text-gray-600">
-                  <Icon size={18} />
-                </div>
-                <div className="flex-1">
-                  <div className="font-medium text-gray-900">{activity.name}</div>
-                  <div className="text-sm text-gray-500 flex items-center gap-1">
-                    <Clock size={12} />
-                    {activity.time}
+          {activityLoading ? (
+            <div className="p-8 text-center text-gray-500">
+              Loading recent activity...
+            </div>
+          ) : recentActivity.length === 0 ? (
+            <div className="p-8 text-center">
+              <div className="text-gray-500 mb-2">No recent activity</div>
+              <p className="text-sm text-gray-400">
+                Complete a skill exercise to see your activity here
+              </p>
+            </div>
+          ) : (
+            recentActivity.map((activity) => {
+              const Icon = activityIconMap[activity.name] || Brain
+              return (
+                <div key={activity.id} className="p-4 flex items-center gap-4">
+                  <div className="w-10 h-10 bg-gray-50 rounded-lg flex items-center justify-center text-gray-600">
+                    <Icon size={18} />
+                  </div>
+                  <div className="flex-1">
+                    <div className="font-medium text-gray-900">{activity.name}</div>
+                    <div className="text-sm text-gray-500 flex items-center gap-1">
+                      <Clock size={12} />
+                      {formatRelativeTime(activity.timestamp)}
+                    </div>
                   </div>
                 </div>
-              </div>
-            )
-          })}
+              )
+            })
+          )}
         </div>
       </section>
     </div>

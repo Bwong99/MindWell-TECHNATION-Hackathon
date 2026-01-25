@@ -3,7 +3,7 @@
 import React from "react"
 
 import { useState, useRef, useEffect } from "react"
-import { Send, Plus, Info, Loader2, Bookmark, BookmarkCheck, Copy, Check } from "lucide-react"
+import { Send, Plus, Info, Loader2, Bookmark, BookmarkCheck, Copy, Check, BookMarked, Trash2, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import { supabase } from "@/lib/supabase/client"
@@ -30,6 +30,13 @@ interface Message {
   saved?: boolean
 }
 
+interface SavedInsight {
+  id: string
+  content: string
+  source: string
+  created_at: string | null
+}
+
 export default function ChatPage() {
   const [messages, setMessages] = useState<Message[]>([])
   const [input, setInput] = useState("")
@@ -39,6 +46,10 @@ export default function ChatPage() {
   const [savingMessageId, setSavingMessageId] = useState<string | null>(null)
   const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null)
   const [isMounted, setIsMounted] = useState(false)
+  const [showSavedInsightsModal, setShowSavedInsightsModal] = useState(false)
+  const [savedInsights, setSavedInsights] = useState<SavedInsight[]>([])
+  const [loadingSavedInsights, setLoadingSavedInsights] = useState(false)
+  const [deletingInsightId, setDeletingInsightId] = useState<string | null>(null)
   const messagesEndRef = useRef<HTMLDivElement>(null)
 
   // Fix hydration mismatch - only render dynamic content after mount
@@ -158,12 +169,11 @@ export default function ChatPage() {
           user_id: user.id,
           content: message.content,
           source: "ai_chat",
-          created_at: new Date().toISOString(),
         })
 
       if (error) {
-        // If table doesn't exist, show a message but still mark as "saved" locally
-        console.error("Error saving insight:", error)
+        console.error("Error saving insight:", error.message)
+        return
       }
 
       // Mark message as saved in local state
@@ -177,6 +187,60 @@ export default function ChatPage() {
     } finally {
       setSavingMessageId(null)
     }
+  }
+
+  const loadSavedInsights = async () => {
+    setLoadingSavedInsights(true)
+    try {
+      const { data: { user } } = await supabase.auth.getUser()
+      if (!user) {
+        console.error("User not authenticated")
+        return
+      }
+
+      const { data, error } = await supabase
+        .from("saved_insights")
+        .select("*")
+        .eq("user_id", user.id)
+        .order("created_at", { ascending: false })
+
+      if (error) {
+        console.error("Error loading saved insights:", error.message)
+        return
+      }
+
+      setSavedInsights(data || [])
+    } catch (error) {
+      console.error("Error loading saved insights:", error)
+    } finally {
+      setLoadingSavedInsights(false)
+    }
+  }
+
+  const handleDeleteInsight = async (insightId: string) => {
+    setDeletingInsightId(insightId)
+    try {
+      const { error } = await supabase
+        .from("saved_insights")
+        .delete()
+        .eq("id", insightId)
+
+      if (error) {
+        console.error("Error deleting insight:", error.message)
+        return
+      }
+
+      setSavedInsights((prev) => prev.filter((insight) => insight.id !== insightId))
+    } catch (error) {
+      console.error("Error deleting insight:", error)
+    } finally {
+      setDeletingInsightId(null)
+    }
+  }
+
+  const handleOpenSavedInsights = () => {
+    setShowSavedInsightsModal(true)
+    loadSavedInsights()
   }
 
   const handleCopyMessage = async (message: Message) => {
@@ -196,6 +260,14 @@ export default function ChatPage() {
         title="AI Therapist"
         rightContent={
           <div className="flex items-center gap-2">
+            <Button variant="outline" size="sm" onClick={handleNewSession}>
+              <Plus size={16} className="mr-1" />
+              New Session
+            </Button>
+            <Button variant="outline" size="sm" onClick={handleOpenSavedInsights}>
+              <BookMarked size={16} className="mr-1" />
+              Saved Insights
+            </Button>
             <TooltipProvider>
               <Tooltip>
                 <TooltipTrigger asChild>
@@ -211,10 +283,6 @@ export default function ChatPage() {
                 </TooltipContent>
               </Tooltip>
             </TooltipProvider>
-            <Button variant="outline" size="sm" onClick={handleNewSession}>
-              <Plus size={16} className="mr-1" />
-              New Session
-            </Button>
           </div>
         }
       />
@@ -390,6 +458,72 @@ export default function ChatPage() {
                 No, keep it private
               </Button>
             </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Saved Insights Modal */}
+      <Dialog open={showSavedInsightsModal} onOpenChange={setShowSavedInsightsModal}>
+        <DialogContent className="max-w-2xl max-h-[80vh] overflow-hidden flex flex-col">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <BookMarked size={20} className="text-emerald-600" />
+              Saved Insights
+            </DialogTitle>
+            <DialogDescription>
+              Your saved insights from AI therapy conversations.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex-1 overflow-y-auto space-y-3 py-4">
+            {loadingSavedInsights ? (
+              <div className="flex items-center justify-center py-8">
+                <Loader2 size={24} className="animate-spin text-emerald-600" />
+              </div>
+            ) : savedInsights.length === 0 ? (
+              <div className="text-center py-8">
+                <Bookmark size={40} className="mx-auto text-gray-300 mb-3" />
+                <p className="text-gray-500 text-sm">No saved insights yet.</p>
+                <p className="text-gray-400 text-xs mt-1">
+                  Click the bookmark icon on AI responses to save them.
+                </p>
+              </div>
+            ) : (
+              savedInsights.map((insight) => (
+                <div
+                  key={insight.id}
+                  className="bg-gray-50 rounded-lg p-4 border border-gray-200"
+                >
+                  <p className="text-gray-900 whitespace-pre-wrap text-sm">
+                    {insight.content}
+                  </p>
+                  <div className="flex items-center justify-between mt-3 pt-2 border-t border-gray-200">
+                    <p className="text-xs text-gray-400">
+                      {insight.created_at
+                        ? new Date(insight.created_at).toLocaleDateString([], {
+                            year: "numeric",
+                            month: "short",
+                            day: "numeric",
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })
+                        : "Unknown date"}
+                    </p>
+                    <button
+                      onClick={() => handleDeleteInsight(insight.id)}
+                      disabled={deletingInsightId === insight.id}
+                      className="p-1.5 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded transition-colors"
+                      aria-label="Delete insight"
+                    >
+                      {deletingInsightId === insight.id ? (
+                        <Loader2 size={14} className="animate-spin" />
+                      ) : (
+                        <Trash2 size={14} />
+                      )}
+                    </button>
+                  </div>
+                </div>
+              ))
+            )}
           </div>
         </DialogContent>
       </Dialog>

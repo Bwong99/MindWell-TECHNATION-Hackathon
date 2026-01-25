@@ -497,6 +497,29 @@ export type Database = {
           user_id?: string
         }
       }
+      saved_insights: {
+        Row: {
+          id: string
+          user_id: string
+          content: string
+          source: string
+          created_at: string | null
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          content: string
+          source?: string
+          created_at?: string | null
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          content?: string
+          source?: string
+          created_at?: string | null
+        }
+      }
       self_care_menus: {
         Row: {
           appetizers: string[]

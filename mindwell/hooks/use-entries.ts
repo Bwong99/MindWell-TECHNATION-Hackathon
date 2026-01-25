@@ -1574,3 +1574,26 @@ export async function getHistoryEntries(days: number = 30): Promise<HistoryEntry
 
   return entries
 }
+
+// ============================================
+// RECENT ACTIVITY (for Dashboard)
+// ============================================
+
+export interface RecentActivityEntry {
+  id: string
+  name: string
+  type: string
+  timestamp: Date
+}
+
+export async function getRecentActivity(limit: number = 5): Promise<RecentActivityEntry[]> {
+  // Reuse getHistoryEntries with a 30-day window, then take the most recent entries
+  const allEntries = await getHistoryEntries(30)
+  
+  return allEntries.slice(0, limit).map(entry => ({
+    id: entry.id,
+    name: entry.type,
+    type: entry.category,
+    timestamp: entry.timestamp,
+  }))
+}
