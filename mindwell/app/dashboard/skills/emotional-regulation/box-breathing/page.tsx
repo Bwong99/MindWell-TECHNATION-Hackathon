@@ -38,6 +38,21 @@ export default function BoxBreathingPage() {
   const intervalRef = useRef<NodeJS.Timeout | null>(null);
 
   const phaseOrder: Phase[] = ["inhale", "hold1", "exhale", "hold2"];
+  const phaseRef = useRef(phase);
+  const currentCycleRef = useRef(currentCycle);
+  const cycleCountRef = useRef(cycleCount);
+  
+  useEffect(() => {
+    phaseRef.current = phase;
+  }, [phase]);
+  
+  useEffect(() => {
+    currentCycleRef.current = currentCycle;
+  }, [currentCycle]);
+  
+  useEffect(() => {
+    cycleCountRef.current = cycleCount;
+  }, [cycleCount]);
 
   useEffect(() => {
     if (screen !== "active" || isPaused) return;
@@ -45,18 +60,19 @@ export default function BoxBreathingPage() {
     intervalRef.current = setInterval(() => {
       setTimer((prev) => {
         if (prev <= 1) {
-          const currentIndex = phaseOrder.indexOf(phase);
+          const currentIndex = phaseOrder.indexOf(phaseRef.current);
           const nextIndex = (currentIndex + 1) % 4;
+          const nextPhase = phaseOrder[nextIndex];
           
           if (nextIndex === 0) {
-            if (currentCycle >= cycleCount) {
+            if (currentCycleRef.current >= cycleCountRef.current) {
               setScreen("complete");
               return PHASE_DURATION;
             }
-            setCurrentCycle((c) => c + 1);
+            setCurrentCycle(currentCycleRef.current + 1);
           }
           
-          setPhase(phaseOrder[nextIndex]);
+          setPhase(nextPhase);
           return PHASE_DURATION;
         }
         return prev - 1;
@@ -66,7 +82,7 @@ export default function BoxBreathingPage() {
     return () => {
       if (intervalRef.current) clearInterval(intervalRef.current);
     };
-  }, [screen, isPaused, phase, currentCycle, cycleCount]);
+  }, [screen, isPaused]);
 
   const startExercise = () => {
     setScreen("active");
@@ -247,14 +263,6 @@ export default function BoxBreathingPage() {
                   </div>
 
                   <div className="flex gap-3 mt-4">
-                    <Button
-                      variant="outline"
-                      onClick={togglePause}
-                      className="bg-transparent"
-                    >
-                      {isPaused ? <Play className="h-4 w-4 mr-2" /> : <Pause className="h-4 w-4 mr-2" />}
-                      {isPaused ? "Resume" : "Pause"}
-                    </Button>
                     <Button
                       variant="outline"
                       onClick={endEarly}
