@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useCallback } from 'react'
 import { supabase } from '@/lib/supabase/client'
 import type { Database } from '@/lib/supabase/types'
 
@@ -9,37 +9,49 @@ type UserStreak = Database['public']['Tables']['user_streaks']['Row']
 export function useStreak() {
   const [streak, setStreak] = useState<UserStreak | null>(null)
   const [loading, setLoading] = useState(true)
+  const [userId, setUserId] = useState<string | null>(null)
 
-  useEffect(() => {
-    const fetchStreak = async () => {
-      const { data: { user } } = await supabase.auth.getUser()
-      if (!user) return
-
-      const { data, error } = await supabase
-        .from('user_streaks')
-        .select('*')
-        .eq('user_id', user.id)
-        .single()
-
-      if (error && error.code !== 'PGRST116') { // Not found is ok
-        console.error('Error fetching streak:', error)
-      }
-
-      setStreak(data)
+  const fetchStreak = useCallback(async () => {
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) {
       setLoading(false)
+      return
     }
 
-    fetchStreak()
+    setUserId(user.id)
 
-    // Listen to streak changes
+    const { data, error } = await supabase
+      .from('user_streaks')
+      .select('*')
+      .eq('user_id', user.id)
+      .single()
+
+    if (error && error.code !== 'PGRST116') { // Not found is ok
+      console.error('Error fetching streak:', error)
+    }
+
+    setStreak(data)
+    setLoading(false)
+  }, [])
+
+  useEffect(() => {
+    fetchStreak()
+  }, [fetchStreak])
+
+  // Set up realtime subscription only after we have the userId
+  useEffect(() => {
+    if (!userId) return
+
+    // Listen to streak changes for this specific user
     const channel = supabase
-      .channel('user_streaks_changes')
+      .channel(`user_streaks_${userId}`)
       .on(
         'postgres_changes',
         {
           event: '*',
           schema: 'public',
           table: 'user_streaks',
+          filter: `user_id=eq.${userId}`,
         },
         (payload) => {
           if (payload.eventType === 'UPDATE' || payload.eventType === 'INSERT') {
@@ -52,7 +64,7 @@ export function useStreak() {
     return () => {
       supabase.removeChannel(channel)
     }
-  }, [])
+  }, [userId])
 
   const logActivity = async (skillCategory: string, exerciseType: string) => {
     const { data: { user }, error: authError } = await supabase.auth.getUser()
@@ -77,11 +89,16 @@ export function useStreak() {
       console.error('Error logging activity:', error.message)
       throw new Error(`Failed to log activity: ${error.message}`)
     }
+
+    // Refetch streak to ensure we have the latest data
+    // (the trigger should update it, but this ensures UI consistency)
+    await fetchStreak()
   }
 
   return {
     streak,
     loading,
     logActivity,
+    refetch: fetchStreak,
   }
 }
