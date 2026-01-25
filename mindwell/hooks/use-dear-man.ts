@@ -22,6 +22,7 @@ export interface DearManScript {
   mindful_notes: string | null;
   appear_confident: string | null;
   negotiate_text: string | null;
+  generated_script: string | null;
   created_at: string;
   used: boolean;
   used_at: string | null;
@@ -31,7 +32,7 @@ export interface UseDearManReturn {
   scripts: DearManScript[];
   isLoading: boolean;
   isSaving: boolean;
-  createScript: (title: string, context: string, sections: DearManSection) => Promise<void>;
+  createScript: (title: string, context: string, sections: DearManSection, generatedScript?: string) => Promise<DearManScript>;
   updateScript: (id: string, updates: Partial<DearManScript>) => Promise<void>;
   deleteScript: (id: string) => Promise<void>;
   markAsUsed: (id: string) => Promise<void>;
@@ -58,9 +59,10 @@ export function useDearMan(): UseDearManReturn {
   const createScript = useCallback(async (
     title: string, 
     context: string, 
-    sections: DearManSection
-  ) => {
-    console.log('createScript called with:', { title, context, sections });
+    sections: DearManSection,
+    generatedScript?: string
+  ): Promise<DearManScript> => {
+    console.log('createScript called with:', { title, context, sections, generatedScript });
     setIsSaving(true);
     const tempId = `temp-${Date.now()}`;
     const tempScript: DearManScript = {
@@ -74,6 +76,7 @@ export function useDearMan(): UseDearManReturn {
       mindful_notes: sections.mindful,
       appear_confident: sections.appearConfident,
       negotiate_text: sections.negotiate,
+      generated_script: generatedScript || null,
       created_at: new Date().toISOString(),
       used: false,
       used_at: null,
@@ -95,6 +98,7 @@ export function useDearMan(): UseDearManReturn {
         mindful_notes: sections.mindful || undefined,
         appear_confident: sections.appearConfident || undefined,
         negotiate_text: sections.negotiate || undefined,
+        generated_script: generatedScript || undefined,
       });
       
       const result = await createDearManScript({
@@ -107,22 +111,25 @@ export function useDearMan(): UseDearManReturn {
         mindful_notes: sections.mindful || undefined,
         appear_confident: sections.appearConfident || undefined,
         negotiate_text: sections.negotiate || undefined,
+        generated_script: generatedScript || undefined,
       });
 
       // Replace temp with real entry
       setScripts(prev => prev.map(s => s.id === tempId ? result : s));
 
-      // Log activity for streak tracking
-      await logActivity('interpersonal', 'dear-man');
+      // Log activity for streak tracking (non-blocking - don't await)
+      logActivity('interpersonal', 'dear-man').catch(err => {
+        console.warn('Failed to log activity (non-critical):', err);
+      });
 
+      setIsSaving(false);
       return result;
     } catch (error) {
       console.error('Failed to save script:', error);
       // Rollback
       setScripts(prev => prev.filter(s => s.id !== tempId));
-      throw error;
-    } finally {
       setIsSaving(false);
+      throw error;
     }
   }, []);
 

@@ -767,23 +767,22 @@ export async function createDearManScript(data: {
   mindful_notes?: string
   appear_confident?: string
   negotiate_text?: string
+  generated_script?: string
   used?: boolean
   used_at?: string
   outcome_notes?: string
 }) {
-  console.log('createDearManScript called with data:', JSON.stringify(data, null, 2));
-  
   const { data: { user }, error: authError } = await supabase.auth.getUser()
   if (authError) {
-    console.error('Auth error in createDearManScript:', authError);
-    throw new Error(`Authentication error: ${authError.message}`)
+    console.error('Auth error in createDearManScript:', authError.message)
+    throw new Error('Authentication failed')
   }
   if (!user) {
-    console.error('User not authenticated in createDearManScript');
     throw new Error('User not authenticated')
   }
 
-  console.log('User authenticated:', user.id);
+  console.log('Creating DEAR MAN script for user:', user.id);
+  console.log('Script data:', data);
 
   const { data: result, error } = await supabase
     .from('dear_man_scripts')
@@ -833,17 +832,18 @@ export async function getDearManScripts(days: number = 180) {
 
 export async function updateDearManScript(id: string, data: Partial<{
   title: string
-  situation_context: string
-  describe_text: string
-  express_text: string
-  assert_text: string
-  reinforce_text: string
-  mindful_notes: string
-  appear_confident: string
-  negotiate_text: string
+  situation_context: string | null
+  describe_text: string | null
+  express_text: string | null
+  assert_text: string | null
+  reinforce_text: string | null
+  mindful_notes: string | null
+  appear_confident: string | null
+  negotiate_text: string | null
+  generated_script: string | null
   used: boolean
-  used_at: string
-  outcome_notes: string
+  used_at: string | null
+  outcome_notes: string | null
 }>) {
   const { data: result, error } = await supabase
     .from('dear_man_scripts')
