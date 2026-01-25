@@ -218,7 +218,7 @@ export default function InnerChildLetterPage() {
                         key={index}
                         className="flex items-start gap-2 text-stone-600"
                       >
-                        <span className="text-pink-500 mt-1">•</span>
+                        <span className="text-green-500 mt-1">•</span>
                         <span>{prompt}</span>
                       </li>
                     ))}
@@ -264,7 +264,7 @@ export default function InnerChildLetterPage() {
                     variant={selectedEmotions.includes(emotion) ? "default" : "outline"}
                     className={`cursor-pointer px-3 py-1.5 ${
                       selectedEmotions.includes(emotion)
-                        ? "bg-pink-600 hover:bg-pink-700"
+                        ? "bg-green-600 hover:bg-green-700"
                         : "bg-transparent hover:bg-stone-100"
                     }`}
                     onClick={() => toggleEmotion(emotion)}
@@ -286,7 +286,7 @@ export default function InnerChildLetterPage() {
           <Button
             onClick={saveLetter}
             disabled={!letterContent.trim() || isSaving}
-            className="w-full bg-pink-600 hover:bg-pink-700"
+            className="w-full bg-green-600 hover:bg-green-700"
           >
             {isSaving ? (
               <>
@@ -302,7 +302,7 @@ export default function InnerChildLetterPage() {
           {isLoading ? (
             <Card className="border-stone-200 mt-8">
               <CardContent className="flex items-center justify-center py-8">
-                <Loader2 className="h-6 w-6 animate-spin text-pink-600" />
+                <Loader2 className="h-6 w-6 animate-spin text-green-600" />
                 <span className="ml-2 text-stone-600">Loading letters...</span>
               </CardContent>
             </Card>
