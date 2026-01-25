@@ -177,9 +177,15 @@ export default function DashboardLayout({
           <div className="p-4 border-t border-gray-200">
             <div className="flex items-center gap-2 text-orange-500">
               <Flame size={20} />
-              <span className="font-semibold">7 day streak</span>
+              {streakLoading ? (
+                <span className="font-semibold text-gray-400">Loading...</span>
+              ) : (
+                <span className="font-semibold">{streak?.current_streak || 0} day streak</span>
+              )}
             </div>
-            <p className="text-xs text-gray-500 mt-1">Longest: 14 days</p>
+            {!streakLoading && streak?.longest_streak ? (
+              <p className="text-xs text-gray-500 mt-1">Longest: {streak.longest_streak} days</p>
+            ) : null}
           </div>
         )}
 
