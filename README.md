@@ -11,6 +11,41 @@ A comprehensive mental health tracking application that helps users monitor thei
 - **Full Account Deletion** - Complete data removal upon user request
 - **Privacy-First Design** - Chat data never persisted, user-owned data with full deletion capability
 
+## Sample Images
+<table>
+   <tr>
+      <td>
+         <a href="mindwell/public/Landing-page-demo.png">
+            <img src="mindwell/public/Landing-page-demo.png" alt="Landing Page Sample Image" height="300">
+         </a>
+         <a href="mindwell/public/Dashboard-demo.png">
+            <img src="mindwell/public/Dashboard-demo.png" alt="Dashboard Sample Image" height="300">
+         </a>
+      </td>
+   </tr>
+   <tr>
+      <td>
+         <a href="mindwell/public/Chat-demo.png">
+             <img src="mindwell/public/Chat-demo.png" alt="AI Chat Sample Image" height="330">
+         </a>
+         <a href="mindwell/public/Pie-chart-demo.png">
+             <img src="mindwell/public/Pie-chart-demo.png" alt="Pie Chart Sample Image" height="330">
+         </a>
+      </td>
+   </tr>
+   <tr>
+      <td>
+         <a href="mindwell/public/Butterfly-hug-demo.png">
+             <img src="mindwell/public/Butterfly-hug-demo.png" alt="Butterfly Hug Sample Image" height="375">
+         </a>
+         <a href="mindwell/public/Mood-tracking-demo.png">
+             <img src="mindwell/public/Mood-tracking-demo.png" alt="Mood Tracking Sample Image" height="375">
+         </a>
+      </td>
+   </tr>
+</table>
+
+
 ## Tech Stack
 
 ### Frontend
