@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
-import { ArrowLeft, Volume2, VolumeX, Info, Play, Pause, RotateCcw } from "lucide-react";
+import { ArrowLeft, Info, Play, Pause, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Slider } from "@/components/ui/slider";
@@ -24,7 +24,7 @@ const PHASE_LABELS: Record<Phase, string> = {
 
 export default function BoxBreathingPage() {
   const [screen, setScreen] = useState<Screen>("pre");
-  const [audioEnabled, setAudioEnabled] = useState(false);
+
   const [moodBefore, setMoodBefore] = useState(5);
   const [moodAfter, setMoodAfter] = useState(5);
   const [cycleCount, setCycleCount] = useState(4);
@@ -154,14 +154,6 @@ export default function BoxBreathingPage() {
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={() => setAudioEnabled(!audioEnabled)}
-              className="bg-transparent"
-            >
-              {audioEnabled ? <Volume2 className="h-5 w-5" /> : <VolumeX className="h-5 w-5" />}
-            </Button>
             <TooltipProvider>
               <Tooltip>
                 <TooltipTrigger asChild>

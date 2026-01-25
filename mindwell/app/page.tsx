@@ -142,49 +142,6 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* Social Proof Section */}
-      <section className="py-20 px-4 bg-white">
-        <div className="max-w-4xl mx-auto">
-          <h2 className="text-3xl font-bold text-center text-gray-900 mb-12">
-            Trusted by Thousands
-          </h2>
-
-          <div className="grid md:grid-cols-3 gap-8">
-            {[
-              { stat: "10,000+", label: "Active Users" },
-              { stat: "500,000+", label: "Exercises Completed" },
-              { stat: "4.9/5", label: "User Rating" },
-            ].map((item) => (
-              <div key={item.label} className="text-center">
-                <div className="text-4xl font-bold text-emerald-600 mb-2">{item.stat}</div>
-                <div className="text-gray-600">{item.label}</div>
-              </div>
-            ))}
-          </div>
-
-          <div className="mt-12 grid md:grid-cols-2 gap-6">
-            {[
-              {
-                quote: "MindWell has transformed how I manage my anxiety. The breathing exercises are a lifesaver.",
-                author: "Sarah M.",
-              },
-              {
-                quote: "Finally, an app that uses real therapy techniques. The thought records feature is incredible.",
-                author: "James K.",
-              },
-            ].map((testimonial) => (
-              <div key={testimonial.author} className="bg-gray-50 rounded-xl p-6">
-                <p className="text-gray-700 mb-4 italic">&ldquo;{testimonial.quote}&rdquo;</p>
-                <div className="flex items-center gap-2">
-                  <CheckCircle className="text-emerald-600" size={16} />
-                  <span className="text-sm text-gray-600">Verified User - {testimonial.author}</span>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
       {/* Final CTA Section */}
       <section className="py-20 px-4 bg-emerald-600">
         <div className="max-w-2xl mx-auto text-center">
@@ -207,7 +164,6 @@ export default function LandingPage() {
       {/* Footer */}
       <footer className="py-8 px-4 bg-gray-900 text-gray-400">
         <div className="max-w-4xl mx-auto flex flex-col md:flex-row justify-between items-center gap-4">
-          <Logo href="/" size="sm" />
           <p>&copy; {new Date().getFullYear()} MindWell. All rights reserved.</p>
           <div className="flex gap-6">
             <Link href="#" className="hover:text-white transition-colors">

@@ -391,7 +391,7 @@ opposite-action is COMING SOON (no route)
    - Save button
 3. **Preferences Section**
    - Section title: "Preferences"
-   - Audio toggle: "Enable audio cues"
+
    - Timezone selector (dropdown)
 4. **Account Section**
    - Section title: "Account"
@@ -410,7 +410,7 @@ opposite-action is COMING SOON (no route)
    - Delete button (disabled until DELETE typed)
 **Interactions:**
 - Profile save: update profiles table
-- Audio toggle: update profiles.audio_enabled
+
 - Sign out: call Supabase auth.signOut, redirect to /login
 - Delete account: open confirmation modal, call API, redirect to landing
 ---

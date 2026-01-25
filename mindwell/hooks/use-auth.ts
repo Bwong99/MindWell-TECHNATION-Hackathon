@@ -7,7 +7,6 @@ import { supabase } from '@/lib/supabase/client'
 interface Profile {
   display_name: string | null
   timezone: string | null
-  audio_enabled: boolean | null
 }
 
 export function useAuth() {
@@ -19,7 +18,7 @@ export function useAuth() {
   const fetchProfile = async (userId: string) => {
     const { data, error } = await supabase
       .from('profiles')
-      .select('display_name, timezone, audio_enabled')
+      .select('display_name, timezone')
       .eq('id', userId)
       .single()
 

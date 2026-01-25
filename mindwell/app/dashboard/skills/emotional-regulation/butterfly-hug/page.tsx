@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
-import { ArrowLeft, Volume2, VolumeX, Info, Play, Pause, Heart } from "lucide-react";
+import { ArrowLeft, Info, Play, Pause, Heart } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Slider } from "@/components/ui/slider";
@@ -15,7 +15,7 @@ type Screen = "instructions" | "active" | "complete";
 
 export default function ButterflyHugPage() {
   const [screen, setScreen] = useState<Screen>("instructions");
-  const [audioEnabled, setAudioEnabled] = useState(false);
+
   const [duration, setDuration] = useState(3);
   const [timeLeft, setTimeLeft] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
@@ -111,14 +111,6 @@ export default function ButterflyHugPage() {
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={() => setAudioEnabled(!audioEnabled)}
-              className="bg-transparent"
-            >
-              {audioEnabled ? <Volume2 className="h-5 w-5" /> : <VolumeX className="h-5 w-5" />}
-            </Button>
             <TooltipProvider>
               <Tooltip>
                 <TooltipTrigger asChild>

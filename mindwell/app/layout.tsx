@@ -7,21 +7,20 @@ import './globals.css'
 
 
 export const metadata: Metadata = {
-  title: 'v0 App',
-  description: 'Created with v0',
-  generator: 'v0.app',
+  title: 'MindWell',
+  description: 'Your Companion for Mental Wellness',
   icons: {
     icon: [
       {
-        url: '/icon-light-32x32.png',
+        url: '../components/icons/Logo.svg',
         media: '(prefers-color-scheme: light)',
       },
       {
-        url: '/icon-dark-32x32.png',
+        url: '../components/icons/Logo.svg',
         media: '(prefers-color-scheme: dark)',
       },
       {
-        url: '/icon.svg',
+        url: '../components/icons/Logo.svg',
         type: 'image/svg+xml',
       },
     ],

@@ -17,11 +17,10 @@ This document serves as the complete technical blueprint for the MindWell mental
 7. [Core Features](#7-core-features)
 8. [AI Therapy Chat](#8-ai-therapy-chat)
 9. [Skill Modules](#9-skill-modules)
-10. [Audio System](#10-audio-system)
-11. [API Routes](#11-api-routes)
-12. [State Management](#12-state-management)
-13. [Deployment Configuration](#13-deployment-configuration)
-14. [Environment Variables](#14-environment-variables)
+10. [API Routes](#10-api-routes)
+11. [State Management](#11-state-management)
+12. [Deployment Configuration](#12-deployment-configuration)
+13. [Environment Variables](#13-environment-variables)
 
 ---
 
@@ -44,7 +43,7 @@ A mental health tracking application that helps users monitor their mental welln
 - Privacy-first: Chat data is never persisted
 - Evidence-based: Exercises derived from CBT, DBT, and ACT therapies
 - User-owned data: Full account deletion capability
-- Accessibility: Clean, calming UI with optional audio cues
+- Accessibility: Clean, calming UI
 
 ---
 
@@ -137,18 +136,7 @@ mindwell-app/
 │   ├── icons/
 │   │   ├── icon-192x192.png
 │   │   └── icon-512x512.png
-│   ├── audio/
-│   │   ├── breathing/
-│   │   │   ├── inhale.mp3
-│   │   │   ├── hold.mp3
-│   │   │   ├── exhale.mp3
-│   │   │   └── complete.mp3
-│   │   ├── grounding/
-│   │   │   ├── step-complete.mp3
-│   │   │   └── exercise-complete.mp3
-│   │   └── general/
-│   │       ├── timer-tick.mp3
-│   │       └── session-end.mp3
+
 │   └── manifest.json
 │
 ├── src/
@@ -379,7 +367,7 @@ mindwell-app/
 │   │   ├── use-skill-scores.ts
 │   │   ├── use-chat.ts
 │   │   ├── use-entries.ts
-│   │   └── use-audio.ts
+
 │   │
 │   ├── stores/
 │   │   ├── chat-store.ts
@@ -464,7 +452,7 @@ CREATE TABLE public.profiles (
   display_name TEXT,
   avatar_url TEXT,
   timezone TEXT DEFAULT 'UTC',
-  audio_enabled BOOLEAN DEFAULT TRUE,
+
   created_at TIMESTAMPTZ DEFAULT NOW(),
   updated_at TIMESTAMPTZ DEFAULT NOW()
 );
@@ -1262,69 +1250,7 @@ export const EXERCISE_TYPES = {
 
 ---
 
-## 10. Audio System
-
-### Audio File Structure
-
-```
-public/audio/
-├── breathing/
-│   ├── inhale.mp3       # Placeholder - soft ascending tone
-│   ├── hold.mp3         # Placeholder - sustained tone
-│   ├── exhale.mp3       # Placeholder - soft descending tone
-│   └── complete.mp3     # Placeholder - completion chime
-│
-├── grounding/
-│   ├── step-complete.mp3    # Placeholder - subtle progress sound
-│   └── exercise-complete.mp3 # Placeholder - completion sound
-│
-└── general/
-    ├── timer-tick.mp3   # Placeholder - metronome tick
-    └── session-end.mp3  # Placeholder - gentle completion
-```
-
-### Audio Hook
-
-File: `src/hooks/use-audio.ts`
-
-```typescript
-interface UseAudioOptions {
-  volume?: number;
-}
-
-interface UseAudioReturn {
-  play: (soundKey: AudioKey) => void;
-  stop: () => void;
-  isEnabled: boolean;
-  setEnabled: (enabled: boolean) => void;
-}
-
-type AudioKey = 
-  | 'breathing/inhale'
-  | 'breathing/hold'
-  | 'breathing/exhale'
-  | 'breathing/complete'
-  | 'grounding/step-complete'
-  | 'grounding/exercise-complete'
-  | 'general/timer-tick'
-  | 'general/session-end';
-
-// Implementation:
-// - Preloads audio files on mount
-// - Respects user preference from profile.audio_enabled
-// - Handles audio context for mobile browsers
-// - Gracefully handles missing audio files
-```
-
-### Audio Settings
-
-- Toggle in Settings page
-- Stored in `profiles.audio_enabled`
-- Default: true
-
----
-
-## 11. API Routes
+## 10. API Routes
 
 ### POST /api/chat
 
@@ -1359,7 +1285,7 @@ type AudioKey =
 
 ---
 
-## 12. State Management
+## 11. State Management
 
 ### Zustand Stores
 
@@ -1398,7 +1324,7 @@ File: `src/stores/ui-store.ts`
 
 ---
 
-## 13. Deployment Configuration
+## 12. Deployment Configuration
 
 ### Vercel Configuration
 
@@ -1438,7 +1364,7 @@ export default nextConfig
 
 ---
 
-## 14. Environment Variables
+## 13. Environment Variables
 
 ### Required Variables
 

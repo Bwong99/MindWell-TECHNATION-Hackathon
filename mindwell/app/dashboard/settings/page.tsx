@@ -49,7 +49,7 @@ export default function SettingsPage() {
   // Form state
   const [displayName, setDisplayName] = useState("")
   const [email, setEmail] = useState("")
-  const [audioEnabled, setAudioEnabled] = useState(true)
+
   const [timezone, setTimezone] = useState("UTC")
 
   // Fetch user profile on mount
@@ -68,7 +68,7 @@ export default function SettingsPage() {
         // Fetch profile from profiles table
         const { data: profile, error: profileError } = await supabase
           .from("profiles")
-          .select("display_name, timezone, audio_enabled")
+          .select("display_name, timezone")
           .eq("id", user.id)
           .single()
 
@@ -77,7 +77,7 @@ export default function SettingsPage() {
         } else if (profile) {
           setDisplayName(profile.display_name || "")
           setTimezone(profile.timezone || "UTC")
-          setAudioEnabled(profile.audio_enabled ?? true)
+
         }
       } catch (error) {
         console.error("Error loading profile:", error)
@@ -106,7 +106,7 @@ export default function SettingsPage() {
         .update({
           display_name: displayName,
           timezone: timezone,
-          audio_enabled: audioEnabled,
+
           updated_at: new Date().toISOString(),
         })
         .eq("id", user.id)
@@ -233,19 +233,7 @@ export default function SettingsPage() {
       <section className="bg-white rounded-xl border border-gray-200 p-6">
         <h2 className="text-lg font-semibold text-gray-900 mb-4">Preferences</h2>
         <div className="space-y-6">
-          <div className="flex items-center justify-between">
-            <div>
-              <Label htmlFor="audio">Enable Audio Cues</Label>
-              <p className="text-sm text-gray-500">
-                Play sounds during breathing and other exercises
-              </p>
-            </div>
-            <Switch
-              id="audio"
-              checked={audioEnabled}
-              onCheckedChange={setAudioEnabled}
-            />
-          </div>
+
           <div>
             <Label htmlFor="timezone">Timezone</Label>
             <Select value={timezone} onValueChange={setTimezone}>
