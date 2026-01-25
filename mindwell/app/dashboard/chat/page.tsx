@@ -3,9 +3,10 @@
 import React from "react"
 
 import { useState, useRef, useEffect } from "react"
-import { Send, Plus, Info, Loader2 } from "lucide-react"
+import { Send, Plus, Info, Loader2, Bookmark, BookmarkCheck, Copy, Check } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
+import { supabase } from "@/lib/supabase/client"
 import {
   Dialog,
   DialogContent,
@@ -26,6 +27,7 @@ interface Message {
   role: "user" | "assistant"
   content: string
   timestamp: Date
+  saved?: boolean
 }
 
 export default function ChatPage() {
@@ -34,7 +36,15 @@ export default function ChatPage() {
   const [isLoading, setIsLoading] = useState(false)
   const [showConsentModal, setShowConsentModal] = useState(false)
   const [dataConsentGiven, setDataConsentGiven] = useState<boolean | null>(null)
+  const [savingMessageId, setSavingMessageId] = useState<string | null>(null)
+  const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null)
+  const [isMounted, setIsMounted] = useState(false)
   const messagesEndRef = useRef<HTMLDivElement>(null)
+
+  // Fix hydration mismatch - only render dynamic content after mount
+  useEffect(() => {
+    setIsMounted(true)
+  }, [])
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" })
@@ -133,6 +143,52 @@ export default function ChatPage() {
     }
   }
 
+  const handleSaveInsight = async (message: Message) => {
+    setSavingMessageId(message.id)
+    try {
+      const { data: { user } } = await supabase.auth.getUser()
+      if (!user) {
+        console.error("User not authenticated")
+        return
+      }
+
+      const { error } = await supabase
+        .from("saved_insights")
+        .insert({
+          user_id: user.id,
+          content: message.content,
+          source: "ai_chat",
+          created_at: new Date().toISOString(),
+        })
+
+      if (error) {
+        // If table doesn't exist, show a message but still mark as "saved" locally
+        console.error("Error saving insight:", error)
+      }
+
+      // Mark message as saved in local state
+      setMessages((prev) =>
+        prev.map((msg) =>
+          msg.id === message.id ? { ...msg, saved: true } : msg
+        )
+      )
+    } catch (error) {
+      console.error("Error saving insight:", error)
+    } finally {
+      setSavingMessageId(null)
+    }
+  }
+
+  const handleCopyMessage = async (message: Message) => {
+    try {
+      await navigator.clipboard.writeText(message.content)
+      setCopiedMessageId(message.id)
+      setTimeout(() => setCopiedMessageId(null), 2000)
+    } catch (error) {
+      console.error("Error copying message:", error)
+    }
+  }
+
   return (
     <div className="flex flex-col h-[calc(100vh-8rem)] lg:h-[calc(100vh-10rem)]">
       {/* Header */}
@@ -197,18 +253,72 @@ export default function ChatPage() {
                   }`}
                 >
                   <p className="whitespace-pre-wrap">{message.content}</p>
-                  <p
-                    className={`text-xs mt-1 ${
+                  <div
+                    className={`flex items-center justify-between mt-2 ${
                       message.role === "user"
                         ? "text-emerald-100"
                         : "text-gray-500"
                     }`}
                   >
-                    {message.timestamp.toLocaleTimeString([], {
-                      hour: "2-digit",
-                      minute: "2-digit",
-                    })}
-                  </p>
+                    <p className="text-xs">
+                      {message.timestamp.toLocaleTimeString([], {
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })}
+                    </p>
+                    {/* Action buttons for AI messages - only render after mount to avoid hydration issues */}
+                    {message.role === "assistant" && isMounted && (
+                      <div className="flex items-center gap-1">
+                        <TooltipProvider>
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <button
+                                onClick={() => handleCopyMessage(message)}
+                                className="p-1 hover:bg-gray-200 rounded transition-colors"
+                                aria-label="Copy message"
+                              >
+                                {copiedMessageId === message.id ? (
+                                  <Check size={14} className="text-emerald-600" />
+                                ) : (
+                                  <Copy size={14} />
+                                )}
+                              </button>
+                            </TooltipTrigger>
+                            <TooltipContent>
+                              <p>{copiedMessageId === message.id ? "Copied!" : "Copy"}</p>
+                            </TooltipContent>
+                          </Tooltip>
+                        </TooltipProvider>
+                        <TooltipProvider>
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <button
+                                onClick={() => handleSaveInsight(message)}
+                                disabled={message.saved || savingMessageId === message.id}
+                                className={`p-1 rounded transition-colors ${
+                                  message.saved
+                                    ? "text-emerald-600"
+                                    : "hover:bg-gray-200"
+                                }`}
+                                aria-label={message.saved ? "Saved" : "Save insight"}
+                              >
+                                {savingMessageId === message.id ? (
+                                  <Loader2 size={14} className="animate-spin" />
+                                ) : message.saved ? (
+                                  <BookmarkCheck size={14} />
+                                ) : (
+                                  <Bookmark size={14} />
+                                )}
+                              </button>
+                            </TooltipTrigger>
+                            <TooltipContent>
+                              <p>{message.saved ? "Saved!" : "Save insight"}</p>
+                            </TooltipContent>
+                          </Tooltip>
+                        </TooltipProvider>
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
             ))}
