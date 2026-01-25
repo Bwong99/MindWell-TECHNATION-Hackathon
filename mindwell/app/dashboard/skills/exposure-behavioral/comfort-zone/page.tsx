@@ -36,8 +36,8 @@ const SUGGESTED_CHALLENGES = [
   { icon: MessageSquare, text: "Send food back at a restaurant" },
   { icon: Shirt, text: "Wear something bold" },
   { icon: Tag, text: "Ask for a discount" },
-  { icon: MessageSquare, text: "Start a conversation with someone new" },
-  { icon: Phone, text: "Make a phone call instead of texting" },
+  { icon: MessageSquare, text: "Start a conversation" },
+  { icon: Phone, text: "Make a call instead of texting" },
 ];
 
 export default function ComfortZonePage() {
