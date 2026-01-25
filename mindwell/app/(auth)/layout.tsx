@@ -1,6 +1,6 @@
 import React from "react"
 import Link from "next/link"
-import { Leaf } from "lucide-react"
+import { Logo } from "@/components/icons/Logo"
 
 export default function AuthLayout({
   children,
@@ -10,12 +10,9 @@ export default function AuthLayout({
   return (
     <div className="min-h-screen bg-gradient-to-br from-emerald-50 to-teal-50 flex flex-col items-center justify-center p-4">
       {/* Logo */}
-      <Link href="/" className="mb-8 flex items-center gap-2">
-        <div className="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center">
-          <Leaf size={24} />
-        </div>
-        <span className="text-xl font-bold text-gray-900">MindWell</span>
-      </Link>
+      <div className="mb-8">
+        <Logo href="/" size="md" />
+      </div>
 
       {/* Form Card */}
       <div className="w-full max-w-[400px] bg-white rounded-xl shadow-lg p-8">

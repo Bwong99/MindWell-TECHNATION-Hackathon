@@ -1,6 +1,5 @@
 import Link from "next/link"
 import {
-  Leaf,
   Brain,
   Heart,
   Lightbulb,
@@ -10,6 +9,7 @@ import {
   CheckCircle,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { Logo } from "@/components/icons/Logo"
 
 const features = [
   {
@@ -68,12 +68,9 @@ export default function LandingPage() {
       {/* Hero Section */}
       <section className="bg-gradient-to-br from-emerald-50 via-teal-50 to-cyan-50 py-20 px-4">
         <div className="max-w-4xl mx-auto text-center">
-          <Link href="/" className="inline-flex items-center gap-2 mb-8">
-            <div className="w-12 h-12 rounded-xl bg-emerald-600 text-white flex items-center justify-center">
-              <Leaf size={28} />
-            </div>
-            <span className="text-2xl font-bold text-gray-900">MindWell</span>
-          </Link>
+          <div className="flex justify-center mb-8">
+            <Logo href="/" size="lg" />
+          </div>
 
           <h1 className="text-4xl md:text-5xl lg:text-6xl font-bold text-gray-900 mb-6 text-balance">
             Your Mental Wellness Journey Starts Here
@@ -210,10 +207,7 @@ export default function LandingPage() {
       {/* Footer */}
       <footer className="py-8 px-4 bg-gray-900 text-gray-400">
         <div className="max-w-4xl mx-auto flex flex-col md:flex-row justify-between items-center gap-4">
-          <div className="flex items-center gap-2">
-            <Leaf size={20} className="text-emerald-500" />
-            <span className="text-white font-semibold">MindWell</span>
-          </div>
+          <Logo href="/" size="sm" />
           <p>&copy; {new Date().getFullYear()} MindWell. All rights reserved.</p>
           <div className="flex gap-6">
             <Link href="#" className="hover:text-white transition-colors">

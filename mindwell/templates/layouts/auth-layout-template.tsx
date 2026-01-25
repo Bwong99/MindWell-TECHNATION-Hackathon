@@ -3,6 +3,7 @@
 import React from "react"
 
 import Link from "next/link"
+import { Logo } from "@/components/icons/Logo"
 
 interface AuthLayoutTemplateProps {
   children: React.ReactNode
@@ -23,9 +24,7 @@ export function AuthLayoutTemplate({ children, showLoginLink = false }: AuthLayo
     <div className="min-h-screen bg-gradient-to-br from-emerald-50 to-teal-50 flex flex-col items-center justify-center p-4">
       {/* [LOGO_PLACEHOLDER] */}
       <div className="mb-8">
-        <div className="w-12 h-12 bg-gray-300 flex items-center justify-center text-xs text-gray-500">
-          logo.svg
-        </div>
+        <Logo href="/" size="md" showText={false} />
       </div>
 
       {/* [FORM_CONTENT] - Card wrapper for form content */}

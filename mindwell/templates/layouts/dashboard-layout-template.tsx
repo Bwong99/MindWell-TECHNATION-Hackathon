@@ -5,6 +5,7 @@ import React from "react"
 import Link from "next/link"
 import { Home, Grid3X3, MessageCircle, Clock, Settings, Menu, X, Flame } from "lucide-react"
 import { useState } from "react"
+import { Logo } from "@/components/icons/Logo"
 
 interface DashboardLayoutTemplateProps {
   children: React.ReactNode
@@ -39,12 +40,7 @@ export function DashboardLayoutTemplate({ children }: DashboardLayoutTemplatePro
       {/* [HEADER] - Top navigation bar */}
       <header className="fixed top-0 left-0 right-0 h-16 bg-white border-b border-gray-200 z-50 flex items-center justify-between px-4 lg:px-6">
         {/* Logo */}
-        <Link href="/dashboard" className="flex items-center gap-2">
-          <div className="w-8 h-8 bg-gray-300 flex items-center justify-center text-[8px] text-gray-500">
-            logo.svg
-          </div>
-          <span className="font-semibold text-gray-900 hidden sm:block">[APP_NAME]</span>
-        </Link>
+        <Logo href="/dashboard" size="sm" />
 
         {/* Desktop Navigation */}
         <nav className="hidden lg:flex items-center gap-6">

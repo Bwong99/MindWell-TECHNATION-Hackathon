@@ -1,4 +1,5 @@
 import Link from "next/link"
+import { Logo } from "@/components/icons/Logo"
 
 /**
  * LANDING PAGE TEMPLATE
@@ -18,8 +19,8 @@ export default function LandingPageTemplate() {
       <section className="bg-gradient-to-br from-emerald-50 to-teal-50 py-20 px-4">
         <div className="max-w-4xl mx-auto text-center">
           {/* Logo placeholder */}
-          <div className="w-16 h-16 bg-gray-300 mx-auto mb-8 rounded-xl flex items-center justify-center text-xs text-gray-500">
-            logo.svg
+          <div className="mb-8">
+            <Logo href="/" size="lg" showText={false} />
           </div>
           
           <h1 className="text-4xl md:text-5xl font-bold text-gray-900 mb-4">
