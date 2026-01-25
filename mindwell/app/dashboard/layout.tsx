@@ -29,6 +29,7 @@ import {
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { supabase } from "@/lib/supabase/client"
 import { useAuth } from "@/hooks/use-auth"
+import { useStreak } from "@/hooks/use-streak"
 
 const navLinks = [
   { href: "/dashboard", label: "Dashboard", icon: Home },
@@ -47,6 +48,7 @@ export default function DashboardLayout({
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const { profile } = useAuth()
+  const { streak, loading: streakLoading } = useStreak()
 
   const isActive = (href: string) => {
     if (href === "/dashboard") {

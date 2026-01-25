@@ -253,7 +253,7 @@ export default function CognitiveDistortionsPage() {
     <div className="min-h-screen bg-gradient-to-b from-emerald-50 to-white">
       <div className="container max-w-4xl py-8">
         <div className="mb-8">
-          <Link href="/skills/cognitive-restructuring">
+          <Link href="/dashboard/skills/cognitive-restructuring">
             <Button variant="ghost" size="sm" className="gap-2 bg-transparent">
               <ArrowLeft className="h-4 w-4" />
               Back to Cognitive Restructuring
