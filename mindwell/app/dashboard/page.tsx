@@ -87,9 +87,12 @@ const recentActivity = [
 ]
 
 export default function DashboardPage() {
-  const { user } = useAuth()
+  const { user, profile } = useAuth()
   const { streak, loading: streakLoading } = useStreak()
   const { scores, loading: scoresLoading } = useSkillScores()
+
+  // Get display name: prefer profile.display_name, fallback to user_metadata, then email prefix
+  const displayName = profile?.display_name || user?.user_metadata?.display_name || user?.email?.split('@')[0] || 'User'
 
   // Max bounds of the graph are 50 for every category (per architecture.md)
   const skillData = [
@@ -106,7 +109,7 @@ export default function DashboardPage() {
       {/* Greeting */}
       <section>
         <h1 className="text-2xl font-bold text-gray-900">
-          {getGreeting()}, {user?.user_metadata?.display_name || user?.email?.split('@')[0] || 'User'}
+          {getGreeting()}, {displayName}
         </h1>
         <p className="text-gray-600">{formatDate()}</p>
       </section>

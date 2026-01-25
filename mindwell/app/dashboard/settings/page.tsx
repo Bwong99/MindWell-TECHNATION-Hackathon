@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import { useRouter } from "next/navigation"
 import { Loader2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -23,8 +23,10 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog"
 import { PageHeader } from "@/components/shared/page-header"
+import { supabase } from "@/lib/supabase/client"
 
 const timezones = [
+  { value: "UTC", label: "UTC" },
   { value: "America/New_York", label: "Eastern Time (ET)" },
   { value: "America/Chicago", label: "Central Time (CT)" },
   { value: "America/Denver", label: "Mountain Time (MT)" },
@@ -36,35 +38,138 @@ const timezones = [
 
 export default function SettingsPage() {
   const router = useRouter()
+  const [isLoading, setIsLoading] = useState(true)
   const [isSaving, setIsSaving] = useState(false)
   const [isSigningOut, setIsSigningOut] = useState(false)
   const [deleteConfirmation, setDeleteConfirmation] = useState("")
   const [isDeleting, setIsDeleting] = useState(false)
   const [showDeleteModal, setShowDeleteModal] = useState(false)
+  const [saveMessage, setSaveMessage] = useState<{ type: 'success' | 'error', text: string } | null>(null)
 
   // Form state
-  const [displayName, setDisplayName] = useState("User")
-  const [email] = useState("user@example.com")
+  const [displayName, setDisplayName] = useState("")
+  const [email, setEmail] = useState("")
   const [audioEnabled, setAudioEnabled] = useState(true)
-  const [timezone, setTimezone] = useState("America/New_York")
+  const [timezone, setTimezone] = useState("UTC")
+
+  // Fetch user profile on mount
+  useEffect(() => {
+    async function fetchProfile() {
+      try {
+        const { data: { user }, error: authError } = await supabase.auth.getUser()
+        
+        if (authError || !user) {
+          router.push("/login")
+          return
+        }
+
+        setEmail(user.email || "")
+
+        // Fetch profile from profiles table
+        const { data: profile, error: profileError } = await supabase
+          .from("profiles")
+          .select("display_name, timezone, audio_enabled")
+          .eq("id", user.id)
+          .single()
+
+        if (profileError) {
+          console.error("Error fetching profile:", profileError)
+        } else if (profile) {
+          setDisplayName(profile.display_name || "")
+          setTimezone(profile.timezone || "UTC")
+          setAudioEnabled(profile.audio_enabled ?? true)
+        }
+      } catch (error) {
+        console.error("Error loading profile:", error)
+      } finally {
+        setIsLoading(false)
+      }
+    }
+
+    fetchProfile()
+  }, [router])
 
   const handleSaveProfile = async () => {
     setIsSaving(true)
-    await new Promise((resolve) => setTimeout(resolve, 1000))
-    setIsSaving(false)
+    setSaveMessage(null)
+
+    try {
+      const { data: { user } } = await supabase.auth.getUser()
+      
+      if (!user) {
+        setSaveMessage({ type: 'error', text: 'You must be logged in to save changes' })
+        return
+      }
+
+      const { error } = await supabase
+        .from("profiles")
+        .update({
+          display_name: displayName,
+          timezone: timezone,
+          audio_enabled: audioEnabled,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", user.id)
+
+      if (error) {
+        console.error("Error saving profile:", error)
+        setSaveMessage({ type: 'error', text: 'Failed to save changes. Please try again.' })
+      } else {
+        setSaveMessage({ type: 'success', text: 'Profile saved successfully!' })
+        // Clear success message after 3 seconds
+        setTimeout(() => setSaveMessage(null), 3000)
+      }
+    } catch (error) {
+      console.error("Error saving profile:", error)
+      setSaveMessage({ type: 'error', text: 'An unexpected error occurred.' })
+    } finally {
+      setIsSaving(false)
+    }
   }
 
   const handleSignOut = async () => {
     setIsSigningOut(true)
-    await new Promise((resolve) => setTimeout(resolve, 500))
-    router.push("/login")
+    try {
+      const { error } = await supabase.auth.signOut()
+      if (error) {
+        console.error("Error signing out:", error)
+      }
+      router.push("/login")
+    } catch (error) {
+      console.error("Error signing out:", error)
+      setIsSigningOut(false)
+    }
   }
 
   const handleDeleteAccount = async () => {
     if (deleteConfirmation !== "DELETE") return
     setIsDeleting(true)
-    await new Promise((resolve) => setTimeout(resolve, 1000))
-    router.push("/")
+
+    try {
+      const response = await fetch("/api/account/delete", {
+        method: "DELETE",
+      })
+
+      if (!response.ok) {
+        const data = await response.json()
+        console.error("Error deleting account:", data.error)
+        setIsDeleting(false)
+        return
+      }
+
+      router.push("/")
+    } catch (error) {
+      console.error("Error deleting account:", error)
+      setIsDeleting(false)
+    }
+  }
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center min-h-[400px]">
+        <Loader2 className="h-8 w-8 animate-spin text-emerald-600" />
+      </div>
+    )
   }
 
   return (
@@ -97,20 +202,27 @@ export default function SettingsPage() {
               Contact support to change your email
             </p>
           </div>
-          <Button
-            onClick={handleSaveProfile}
-            disabled={isSaving}
-            className="bg-emerald-600 hover:bg-emerald-700"
-          >
-            {isSaving ? (
-              <>
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                Saving...
-              </>
-            ) : (
-              "Save Changes"
+          <div className="flex items-center gap-4">
+            <Button
+              onClick={handleSaveProfile}
+              disabled={isSaving}
+              className="bg-emerald-600 hover:bg-emerald-700"
+            >
+              {isSaving ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  Saving...
+                </>
+              ) : (
+                "Save Changes"
+              )}
+            </Button>
+            {saveMessage && (
+              <span className={`text-sm ${saveMessage.type === 'success' ? 'text-emerald-600' : 'text-red-600'}`}>
+                {saveMessage.text}
+              </span>
             )}
-          </Button>
+          </div>
         </div>
       </section>
 
